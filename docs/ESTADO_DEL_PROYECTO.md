@@ -1,15 +1,16 @@
 # Estado del proyecto — App interna de captación (Crediflexi / Rami Sise)
 
-**Actualizado:** 9 de octubre de 2026, al cerrar el Sprint 6c (secciones 0, 2, 3, 4 y 8 con lo verificado en git ese día). **Dueño:** Fernando Rocha (ejecutivo de inversiones).
+**Actualizado:** 13 de noviembre de 2026, al empezar el Sprint 2b, etapa E (secciones 0, 2, 3, 4, 5 y 6 con lo verificado en git ese día; antes, 9 de octubre de 2026, al cerrar el Sprint 6c). **Dueño:** Fernando Rocha (ejecutivo de inversiones).
 **Para quién es este documento:** para retomar el trabajo en una conversación nueva sin perder nada. Si algo de aquí contradice lo que ves en el repositorio, manda el repositorio (`git log`, `git status`) y se corrige este archivo.
 
 ## 0. Cómo retomar (primeros pasos en una conversación nueva)
 
 1. Pedirle a Fernando que corra, dentro de `C:\dev\crediflexi` (el prompt debe terminar en `C:\dev\crediflexi>`), estos tres comandos, uno a la vez: `git branch`, `git log --oneline -8` y `git status`.
-2. Verificado con git el 9 de octubre de 2026 (`git branch -vv`, sin `fetch`):
-   - `main` = `origin/main` = `09ec4d5`: trae el Sprint 5, el benchmark 0.4.2 y el Sprint 6a completo.
-   - La rama `sprint-6c` sale de ese `main` y trae el Sprint 6c (3 commits: `ed2bd58`, `9aedf3c` y el de pendientes), sin fusionar ni subir.
-3. Preguntarle a Fernando si ya revisó el Sprint 6c y si quiere fusionarlo a `main` y subir (`git push`, `git merge`, `git checkout`, `git switch` y `git restore` solo con su permiso por mensaje).
+2. Verificado con git el 13 de noviembre de 2026 (`git fetch origin` y `git rev-list --left-right --count main...origin/main` = 0 0):
+   - `main` = `origin/main` = `cc3ada7`: trae todo hasta el Sprint 8b (comparativo 0.6).
+   - La rama `sprint-2bE` sale de ese `main` para la etapa E del Sprint 2b (plan en `C:\dev\informes\paso69-2bE-plan.md`).
+   - Las ramas `sprint-6b` a `sprint-8b` ya están contenidas en `main`.
+3. Preguntarle a Fernando en qué paso de la etapa E va (`git push`, `git merge`, `git checkout`, `git switch` y `git restore` solo con su permiso por mensaje).
 4. Seguir el protocolo de la sección 9.
 
 ## 1. Qué es y para qué sirve
@@ -36,13 +37,29 @@ Una mesa de trabajo interna para cotizar, llevar el pipeline, planear la semana,
 | 4 | Motor de comisiones (`src/domain/comisiones`, semilla 0.8), simulador `/comisiones` (interno y externo, desbloqueo al 80%, bono, calendario por quincena) y modo reclutamiento `/comisiones/reclutamiento` con el PDF "Propuesta de ingresos" (textos 0.6) | ✅ en `main` y en `origin/main` (`ee82598` a `9c3e7a3`) |
 | 5 | Ajustes del dueño: bono de externos reactivado (semilla 0.9, `bonoExterno.ts`); comparativo con el esquema 0.4.1 (dos grupos, fecha por instrumento, interruptores); PDF del prospecto con textos 0.7, logos juntos, SIPRES y disclaimer para las dos entidades; modo reclutamiento con un solo dato, comparativo por plazos, escalera de bonos y PDF de una página (textos 0.7.1) | ✅ en `main` y en `origin/main` (`9bb5e82` a `d10da21`; benchmark 0.4.2 en `1e46d30`) |
 | 6a | Glosario único y "Tasa anual neta" (textos 0.8), disclaimer nuevo; plazo especial de 6 a 60 meses, puntos extra hasta 4.0 y aviso con 4 puntos; tercera página del PDF con más de 24 meses; pantalla del cotizador sin el cálculo | ✅ en `main` y en `origin/main` (`35d79c1` a `09ec4d5`) |
-| 6c | Comisiones: comisión por externos (30%, supuesto por confirmar) sujeta al desbloqueo del interno (semilla 0.9.1, `redExterna.ts`); externo sin comisión bloqueada; tabla de incentivos del externo y tabla de metas del ejecutivo con la fila alcanzada; bloque "Mis externos" (textos 0.9) | ✅ en la rama `sprint-6c` (`ed2bd58` a commit 3), sin fusionar ni subir |
+| 6c | Comisiones: comisión por externos (30%, confirmada el 9/10/2026 para el interno que patrocina, (zzzz)) sujeta al desbloqueo del interno (semilla 0.9.1, `redExterna.ts`); externo sin comisión bloqueada; tabla de incentivos del externo y tabla de metas del ejecutivo con la fila alcanzada; bloque "Mis externos" (textos 0.9) | ✅ en `main` y en `origin/main` (`ed2bd58` a `f80f1fd`) |
+| 6b | Rendimientos a días naturales (base 365) y fechas de pago; fecha de inicio en el cotizador (semilla 0.9.2); tabla de la página 2 por fechas de pago, con días y vencimiento ((wwww), (xxxx)) | ✅ en `main` y en `origin/main` (`43941a0` a `681d7b3`) |
+| 7a | Comparativo 0.5; PDF de comisiones (Gerente y Ejecutivo); reclutamiento para internos y externos; pie nuevo de la cotización; `npm run seed:dev` con usuarios de desarrollo; "Rendimientos esperados del periodo" (textos 0.14) | ✅ en `main` y en `origin/main` (`6cf7cc0` a `8199a03`) |
+| 7b | Biblioteca `/biblioteca`: migración, bucket privado, 4 categorías, validación de tipos por bytes, subida y descarga, archivado | ✅ en `main` y en `origin/main` (`526d620` a `250e47a`) |
+| 7c | Biblioteca: subcarpetas de un nivel (migración `biblioteca_carpetas`), mover y archivar, corrección de seguridad de `exigir_carpeta_activa()` | ✅ en `main` y en `origin/main` (`cb7ab52` a `e56b0b4`) |
+| 7d | Cotización: se quita el texto base de la página 1 (textos 0.17) | ✅ en `main` y en `origin/main` (`7a49f5c`) |
+| 8a | Preparación del despliegue de prueba (Vercel y Supabase en la nube): `HOSTS_PERMITIDOS`, `ENTORNO`, cookies seguras, topes de 4 MiB, `maxDuration`, franja "ENTORNO DE PRUEBA", noindex, `scripts/sql-alta-usuario.mjs` y guía en el README. Si ya se hizo el despliegue real: sin confirmar en el repositorio | ✅ en `main` y en `origin/main` (`0b5f21e` a `92e9849`) |
+| 8b | Comparativo 0.6 (seis instrumentos, solo datos) y sus pendientes | ✅ en `main` y en `origin/main` (`6b55885` a `cc3ada7`) |
 
 Respaldo: se hizo un bundle de git (`C:\dev\respaldos\crediflexi-sprint0a.bundle`) y la copia remota privada en GitHub (repositorio `crediflexi-inversiones`). Se verificó una restauración desde GitHub con éxito en octubre 1.
 
 ## 3. Qué está en curso
 
-**Sprint 6c** (rama `sprint-6c`): terminado; falta la revisión de Fernando y decidir cuándo se fusiona a `main` y se sube. Informes: `C:\dev\informes\paso63-c1.md` y `paso63-6c.md`. Capturas: `C:\dev\informes\sprint-6c`. Por confirmar con el dueño: si el 30% por externos es para el interno que los patrocina y si el gerente también lo recibe ((ssss)); supuestos en (tttt).
+**Sprint 2b, etapa E** (rama `sprint-2bE`, empezada el 13 de noviembre de 2026). Plan aprobado en `C:\dev\informes\paso69-2bE-plan.md`. Pasos: E0 este documento; E1 a E4 "Envío del viernes" (solo el Excel del pipeline; el de Plan y Proyección se muestra como pendiente hasta la 2c); E5 a E7 Inicio con datos (pipeline por estatus, seguimientos de hoy y envío del viernes); E8 a E10 respaldo local con restauración probada; E11 a E15 segundo factor (MFA). Decisiones de Fernando (13/11/2026):
+- un ejecutivo por archivo, como dice `docs/FORMATOS_EXCEL.md`; un superior elige a cuál de su equipo descargar;
+- "Listo" en el envío = sin avisos en la revisión previa;
+- respaldo local sin cifrar mientras solo haya datos sintéticos; el de producción debe ir cifrado (lista previa a datos reales del README);
+- permiso para escribir en `seed/` los umbrales de E2;
+- la migración del MFA (E14) se decide al llegar a ese paso.
+
+**Sprints 6b a 8b** (ya en `main`). Informes: `C:\dev\informes\paso64-6b.md` a `paso68-8a.md`. Lo que queda abierto está en `PENDIENTES_TECNICOS.md`, (wwww) a (aaaaaaa); los más cercanos: vigencias del comparativo (Nu Cajita Turbo vence el 18/11/2026, Banamex venció el 30/10/2026, (yyyyyy)), quitar `periodo` del S&P 500 y BlackRock (zzzzzz), cómo se rotula BlackRock (aaaaaaa), y MFA y respaldos antes de datos reales (jjjjjj), (kkkkkk).
+
+**Sprint 6c** (ya en `main`). Informes: `C:\dev\informes\paso63-c1.md` y `paso63-6c.md`. Capturas: `C:\dev\informes\sprint-6c`. El 30% por externos quedó confirmado para el interno que los patrocina ((zzzz)); supuestos en (tttt).
 
 **Sprint 6a** (ya en `main`). Informe: `C:\dev\informes\paso62.md`. Capturas y PDF de muestra: `C:\dev\informes\sprint-6a`. **Prioridad media:** el contador confirmó de palabra que la tasa ya es neta; falta guardarlo por escrito ((nnnn)). Siguen la parte B ("Fecha de pago" y el criterio de los valores, (qqqq)) y los textos nuevos por aprobar ((oooo)).
 
@@ -54,17 +71,15 @@ Respaldo: se hizo un bundle de git (`C:\dev\respaldos\crediflexi-sprint0a.bundle
 - sueldo base de $15,000 como "Sueldo base (propuesta)", solo para el Ejecutivo interno y nunca en reclutamiento;
 - el texto del modo reclutamiento ya lo revisó y aprobó RH (confirmado el 8 de octubre de 2026; se quitó el aviso interno, textos 0.6.2).
 
-**Sprint 2b, etapa E** (Envío del viernes, Inicio, respaldo y documentación): no se ha hecho.
-
 **Logos:** desde el Sprint 5 los dos PDF llevan, con las dos entidades, una sola imagen con los dos logos juntos (`public/logos-crediflexi-rami-sise.png`, provisional; pendiente (ffff)).
 
 ## 4. Orden de lo que sigue
 
-Hecho: 2a, 2b (etapas A a D), 3a, 4 (simulador de comisiones, sin guardar inversiones), 5 (ajustes del dueño al PDF y al modo reclutamiento) 6a (glosario, tasa neta, límites, tercera página y pantalla sin cálculo; falta la parte B) y 6c (ajustes de comisiones: externo sin bloqueo, tablas de incentivos y Mis externos). Lo que sigue, en el orden original:
-1. **2b, etapa E:** "Envío del viernes", Inicio, respaldo y documentación. Segundo factor (MFA) antes de salir de localhost.
-2. **2c** **plan semanal** y **proyección** con exportación a Excel.
+Hecho: 2a, 2b (etapas A a D), 3a, 4 (simulador de comisiones, sin guardar inversiones), 5 (ajustes del dueño al PDF y al modo reclutamiento), 6a (glosario, tasa neta, límites, tercera página y pantalla sin cálculo), 6b (días naturales y fechas de pago; resuelve la parte B del 6a, (qqqq)), 6c (ajustes de comisiones), 7a (PDF de comisiones, reclutamiento para internos, comparativo 0.5), 7b y 7c (Biblioteca con subcarpetas; era la 2e), 7d (texto base fuera), 8a (preparación del despliegue de prueba) y 8b (comparativo 0.6). Lo que sigue:
+1. **2b, etapa E** (en curso, rama `sprint-2bE`): "Envío del viernes", Inicio, respaldo y documentación. Segundo factor (MFA) antes de cargar datos reales.
+2. **2c** **plan semanal** y **proyección** con exportación a Excel; completa el "Envío del viernes" con el segundo archivo.
 3. **2d** **Cartera** (mini CRM) y registro de cierres, con vencimientos a 30, 60 y 90 días. Con ella, las comisiones pueden leer las inversiones reales en vez de simularlas (pendiente (qqq)).
-4. **2e** **Biblioteca de documentos** de la empresa (se puede adelantar).
+4. ~~**2e** Biblioteca~~: hecha en los Sprints 7b y 7c (sin versiones ni vigencias, (ggggg)).
 5. **Red de externos** (rol EXTERNO, pendiente (rrr)) y **checklist de alta**.
 6. **Parámetros editables** con historial.
 7. **Agente IA** (se cobra por uso; usa los mismos permisos del usuario).
@@ -77,7 +92,7 @@ Hecho: 2a, 2b (etapas A a D), 3a, 4 (simulador de comisiones, sin guardar invers
 - **Plan semanal:** lunes a viernes, 9:00 a 18:00, "¿Dónde?" (Sucursal, Campo, Comida) y "Qué" (Gestión cartera, Carta invitación, Llamadas, o cita ligada a un prospecto). Copia la semana anterior.
 - **Proyección:** fecha, ejecutivo, cantidad, % de cierre, inversionista (tomado del pipeline). Total simple (el del Excel) y total ponderado (solo en pantalla).
 - **Cartera (mini CRM):** cliente (nombre, teléfono, correo opcional, ejecutivo, origen, fecha de alta) e inversiones (entidad, monto, plazo, esquema, tasa congelada, inicio, vencimiento, tipo, estado). Lista con filtros, ficha por cliente, alertas de vencimientos. Guardia contra texto que parezca CLABE, RFC o CURP en notas. El vencimiento se calcula como inicio + plazo y se puede corregir.
-- **Biblioteca:** documentos públicos o internos de la empresa (registros, constancias públicas, contratos modelo en blanco, material comercial, capacitación, marca, formatos en blanco). Categorías editables, versiones, vigencia con alertas, casilla "sin datos personales", tope 25 MB, almacenamiento privado, bitácora, suben directores y gerentes. Se excluyen por defecto las cuentas bancarias de la empresa.
+- **Biblioteca** (hecha en los Sprints 7b y 7c, con 4 categorías fijas, subcarpetas de un nivel y tope de 4 MB por archivo en el despliegue; sin versiones ni vigencias): documentos públicos o internos de la empresa (registros, constancias públicas, contratos modelo en blanco, material comercial, capacitación, marca, formatos en blanco). Categorías editables, versiones, vigencia con alertas, casilla "sin datos personales", tope 25 MB, almacenamiento privado, bitácora, suben directores y gerentes. Se excluyen por defecto las cuentas bancarias de la empresa.
 - **Metas y comisiones:** meta mensual (1,000,000 ejecutivo; 2,000,000 gerente), comisión que se acumula pero queda **bloqueada hasta el 80%** de la meta (solo con captación nueva), después se paga todo lo del mes, nuevas y renovaciones. La red externa ya no cuenta para la meta; el gerente tiene un bono de 30% de la comisión N1 de su equipo (por confirmar). **Hoy es un simulador en `/comisiones`** (Sprint 4): nada se guarda. Tabla N1 con tasas completas; pago por quincena (del 1 al 15, el 16; del 16 a fin de mes, el 1 del siguiente). Modo reclutamiento para candidatos a externos en `/comisiones/reclutamiento`.
 - **Red de externos, checklist de alta, parámetros, agente IA:** como se describe en la sección 4.
 
@@ -88,7 +103,8 @@ Hecho: 2a, 2b (etapas A a D), 3a, 4 (simulador de comisiones, sin guardar invers
 - **Ajustes de tasa (Sprint 3a; límites del Sprint 6a):** puntos extra de 0 a 4.0 en pasos de 0.5 sobre la tasa de tabla de las dos modalidades, con desglose "Tasa de tabla X% + Y puntos extra = Z%"; plazo especial de 6 a 60 meses con tasa acordada por modalidad (aviso no bloqueante si pasa de la máxima de la tabla más 4 puntos). Esos umbrales siguen en código (pendientes (ooo) y (pppp)).
 - **Pantalla del cotizador (Sprint 6a):** sin importes ni tablas; solo datos capturados, tasa con su desglose, tramo, avisos y errores. Casilla "Confirmo que los datos capturados son correctos".
 - **Cálculo:** interés simple. Salidas: pago mensual (monto × tasa ÷ 12), rendimiento anual equivalente (monto × tasa) y ganancia total del plazo (monto × tasa × meses ÷ 12). Cada cifra se redondea una sola vez desde su valor exacto. El anual es un equivalente a 12 meses, no lo que recibe el cliente en plazos menores a 12.
-- **Archivos de datos** (en la rama `sprint-5`):
+- **Versiones vigentes en `main` (13/11/2026):** `seed/parametros_iniciales.json` **0.9.2**, `seed/textos_cotizacion.json` **0.19** y `seed/benchmark.json` **0.6**. El detalle de cada cambio está en `PENDIENTES_TECNICOS.md` y en los mensajes de commit; la lista de abajo es la del Sprint 6a y se conserva como historia.
+- **Archivos de datos** (al Sprint 6a):
   - `seed/parametros_iniciales.json` **v0.9**: tasas, tramos, comisiones N1 a N3, incentivos INTERNOS y EXTERNOS con bono numérico (externos: 15,000; 20,000 y 25,000 por captación nueva), parámetros de comisión y bono de gerente.
   - `seed/textos_cotizacion.json` **v0.8**: bloque `glosario` (10 términos: "Rendimiento mensual", "Rendimiento anual (12 meses)", "Rendimiento total (N meses)", "Capital + rendimiento total", "Pago de rendimiento mensual", "Pago de rendimiento: al final del plazo (mes N), junto con el capital", "Mensual", "Al final del plazo", "Rendimiento acumulado" y "Tasa anual neta"), disclaimer con la clave 696338 y la autoridad del registro, nota de tasa neta, SIPRES para las dos entidades, leyenda del comparativo y bloque `reclutamiento` del Sprint 5.
   - `seed/benchmark.json` **v0.4.1**: grupos "Última tasa publicada" y "Rendimiento histórico, no garantizado", fecha por instrumento e interruptores apagados.
@@ -160,4 +176,4 @@ Detalle exacto (anchos, celdas combinadas, formatos, colores) en `docs/FORMATOS_
 
 ## 11. Mensaje sugerido para abrir la conversación nueva
 
-> Estoy continuando el proyecto de la app interna de Crediflexi. Lee `docs/ESTADO_DEL_PROYECTO.md`, que tiene dónde vamos y el protocolo de trabajo. Primero dime qué comandos de git quieres que corra para confirmar el estado. Luego decidimos si fusiono el Sprint 4 a `main` y qué sigue (etapa E del Sprint 2b, plan semanal o Cartera).
+> Estoy continuando el proyecto de la app interna de Crediflexi. Lee `docs/ESTADO_DEL_PROYECTO.md`, que tiene dónde vamos y el protocolo de trabajo, y el plan `C:\dev\informes\paso69-2bE-plan.md`. Primero dime qué comandos de git quieres que corra para confirmar el estado. Luego seguimos con el siguiente paso de la etapa E del Sprint 2b.

@@ -326,7 +326,7 @@ Nada de esto está hecho. Hasta cumplir **toda** la lista, solo datos sintético
 
 - [ ] Autorización **por escrito** del dueño para usar la app con datos reales.
 - [ ] Cuentas de Supabase y Vercel **de la empresa**, no personales, con un plan que permita uso comercial.
-- [ ] Respaldos de la base **y** del almacenamiento (Biblioteca), con una **prueba de restauración** hecha.
+- [ ] Respaldos de la base **y** del almacenamiento (Biblioteca), **cifrados**, con una **prueba de restauración** hecha. El respaldo local sin cifrar solo sirve mientras haya datos sintéticos.
 - [ ] **Segundo factor** (MFA) activo, o el riesgo de no tenerlo **aceptado por escrito**.
 - [ ] **Aviso de privacidad** publicado y entregado a quien corresponda.
 - [ ] **Borrar los usuarios sintéticos** (cuentas y filas) y los datos de prueba.
