@@ -10,6 +10,7 @@ import { MENSAJE_FORMA_INVALIDA, validarId, validarProspecto, type ErroresProspe
 import { MENSAJE_ERROR_DESCONOCIDO, mensajeDeErrorBase } from "../../../aplicacion/pipeline/errores";
 import { MENSAJE_SESION_EXPIRADA } from "../../../componentes/acceso/textos";
 import { hostAutorizado, MENSAJE_HOST_NO_AUTORIZADO } from "../../../servidor/guardiaHost";
+import { leerParametrosPipeline } from "../../../servidor/parametros";
 import { leerDueno, listarProspectos } from "../../../servidor/pipeline/consultas";
 import { usuarioActual } from "../../../servidor/sesion";
 import { crearClienteServidor } from "../../../servidor/supabase/servidor";
@@ -47,8 +48,10 @@ const fallo = (mensaje: string, errores: ErroresProspecto = {}): RespuestaPipeli
 /** Avisos no bloqueantes, contra los activos que el usuario puede ver ahora. */
 async function avisosDe(cliente: Cliente, id: string, p: ProspectoValido): Promise<string[]> {
   try {
-    const activos = await listarProspectos(cliente, { archivados: false });
-    return avisosProspecto({ id, seguimiento: p.seguimiento, contacto: p.contacto }, { hoy: fechaIsoEnMexico(new Date()), activos });
+    const [activos, parametros] = await Promise.all([listarProspectos(cliente, { archivados: false }), leerParametrosPipeline()]);
+    if (!parametros.ok) return [];
+    const ctx = { hoy: fechaIsoEnMexico(new Date()), diasAvisoSeguimiento: parametros.valor.diasAvisoSeguimiento, activos };
+    return avisosProspecto({ id, seguimiento: p.seguimiento, contacto: p.contacto }, ctx);
   } catch {
     return []; // Ya se guardó: no leer los avisos no es motivo para reportar un error.
   }

@@ -7,7 +7,7 @@ import { exportarPipeline } from "../../../src/servidor/excel/pipeline";
 import { libroSintetico, prospecto, reemplazarAscii } from "./ayudas";
 
 const CTX: ContextoImportacion = {
-  hoy: "2026-10-07",
+  hoy: "2026-10-07", diasAvisoSeguimiento: 60,
   usuario: { nombre: "Ejecutiva Sintética" },
   activos: [{ id: "a-1", nombre: "Prospecto Sintético Activo", contacto: "5500000001" }],
 };

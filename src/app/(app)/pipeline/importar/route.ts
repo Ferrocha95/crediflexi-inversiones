@@ -3,6 +3,7 @@ import { fechaIsoEnMexico } from "../../../../aplicacion/fecha";
 import { MENSAJE_SESION_EXPIRADA } from "../../../../componentes/acceso/textos";
 import { analizarArchivo } from "../../../../servidor/excel/importar";
 import { rechazoPorHost } from "../../../../servidor/guardiaHost";
+import { leerParametrosPipeline } from "../../../../servidor/parametros";
 import { listarProspectos } from "../../../../servidor/pipeline/consultas";
 import { usuarioActual } from "../../../../servidor/sesion";
 import { crearClienteServidor } from "../../../../servidor/supabase/servidor";
@@ -76,8 +77,12 @@ export async function POST(request: Request): Promise<Response> {
     return error(500, MENSAJES_EXCEL.fallaLectura);
   }
 
+  const parametros = await leerParametrosPipeline();
+  if (!parametros.ok) return error(500, parametros.error.mensaje);
+
   const analisis = await analizarArchivo(bytes, nombreDelArchivo(request), {
     hoy: fechaIsoEnMexico(new Date()),
+    diasAvisoSeguimiento: parametros.valor.diasAvisoSeguimiento,
     usuario: { nombre: usuario.nombre },
     activos: activos.map((a) => ({ id: a.id, nombre: a.nombre, contacto: a.contacto })),
   });

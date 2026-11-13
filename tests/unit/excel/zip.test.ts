@@ -9,7 +9,7 @@ import { armarZip, BASICO, cerosComprimidos } from "./zipManual";
 
 const MB = 1024 * 1024;
 const rechazo = (mensaje: string) => ({ ok: false, mensaje });
-const CTX = { hoy: "2026-10-07", usuario: { nombre: "Ejecutiva Sintética" }, activos: [] };
+const CTX = { hoy: "2026-10-07", diasAvisoSeguimiento: 60, usuario: { nombre: "Ejecutiva Sintética" }, activos: [] };
 
 describe("revisarZip: archivos buenos", () => {
   it("el ZIP armado a mano de referencia pasa (control de las pruebas de abajo)", () => {

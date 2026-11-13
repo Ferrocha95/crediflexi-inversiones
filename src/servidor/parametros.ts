@@ -4,6 +4,7 @@ import path from "node:path";
 import { cargarBenchmark, type Benchmark } from "../aplicacion/benchmark";
 import { cargarRazonesSociales } from "../aplicacion/entidades";
 import { cargarRangoFechaInicio } from "../aplicacion/fechaInicio";
+import { cargarParametrosPipeline, type ParametrosPipeline } from "../aplicacion/pipeline/parametros";
 import { error, ok, type ResultadoApp } from "../aplicacion/resultado";
 import { cargarTextos, type TextosBiblioteca, type TextosComisiones, type TextosCotizacion, type TextosReclutamiento } from "../aplicacion/textos";
 import { cargarSemillaComisiones, type SemillaComisiones } from "../domain/comisiones/semilla";
@@ -122,6 +123,13 @@ export async function leerSemillaComisiones(ruta: string = RUTA_SEMILLA): Promis
   const s = cargarSemillaComisiones(json.valor);
   if (!s.ok) return error("SEMILLA_INVALIDA", `${nombreVisible(ruta)}: ${s.error.mensaje}`, s.error.detalles);
   return ok(s.valor);
+}
+
+/** Lee en cada llamada los parámetros del pipeline (bloque pipeline de la semilla). */
+export async function leerParametrosPipeline(ruta: string = RUTA_SEMILLA): Promise<ResultadoApp<ParametrosPipeline>> {
+  const json = await leerJson(ruta);
+  if (!json.ok) return json;
+  return cargarParametrosPipeline(json.valor, nombreVisible(ruta));
 }
 
 /** Lee en cada llamada los textos del simulador /comisiones (bloque comisiones del archivo de textos). */

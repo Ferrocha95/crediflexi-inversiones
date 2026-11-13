@@ -772,6 +772,10 @@
       "dias_adelante": 365
     }
   },
+  "pipeline": {
+    "_nota": "Sprint 2b, etapa E (2026-11-13). Antes estaba en codigo (DIAS_AVISO_SEGUIMIENTO de src/aplicacion/pipeline/avisos.ts). Aviso no bloqueante cuando la fecha de seguimiento es anterior a hoy menos estos dias (docs/FORMATOS_EXCEL.md, seccion 3); tambien lo usa la revision previa al envio del viernes.",
+    "dias_aviso_seguimiento": 60
+  },
   "discrepancias_abiertas": [
     "D1 RESUELTA (2026-10-02): limites de tramo. Un monto exacto de $200,000 paga el tramo 30,000-200,000; el tramo siguiente empieza en $200,001 (pesos enteros, como la tabla). El pptx se equivocaba; coincide con el folleto y el Excel.",
     "D2 RESUELTA (2026-10-02): el tramo de $30,000-$200,000 paga 16.00%-17.50% mensual (18.00%-19.50% final del plazo), no 20%. El pptx se equivocaba.",
@@ -783,5 +787,5 @@
     "D8 RESUELTA (2026-10-02): Pitagoras es la marca comercial de los servicios financieros; no cambia nada en el calculo ni en el PDF (usa el logo de Crediflexi).",
     "D9 RESUELTA (2026-10-07): la tabla USD se habilita (estatus CONFIRMADA) solo para RAMI_SISE, como en el folleto; sus tramos empiezan en dolares enteros (40,001; 80,001...)."
   ],
-  "version": "0.9.2"
+  "version": "0.9.3"
 }

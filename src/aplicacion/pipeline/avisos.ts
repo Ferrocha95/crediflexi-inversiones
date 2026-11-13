@@ -8,9 +8,6 @@ import { sumarDias } from "./semana";
  * usuario puede ver.
  */
 
-/** Antigüedad a partir de la cual una fecha de seguimiento se considera sospechosa. Pendiente moverla a parámetros. */
-export const DIAS_AVISO_SEGUIMIENTO = 60;
-
 export interface ProspectoParaAvisos {
   /** Al editar, el id del propio prospecto (no se compara consigo mismo). */
   readonly id?: string;
@@ -23,6 +20,8 @@ export interface ProspectoParaAvisos {
 export interface ContextoAvisos {
   /** Hoy en la Ciudad de México, AAAA-MM-DD. */
   readonly hoy: string;
+  /** Antigüedad a partir de la cual una fecha de seguimiento es sospechosa (pipeline.dias_aviso_seguimiento de la semilla). */
+  readonly diasAvisoSeguimiento: number;
   readonly activos: readonly { readonly id: string; readonly nombre: string; readonly contacto: string }[];
 }
 
@@ -34,8 +33,8 @@ export function avisosProspecto(p: ProspectoParaAvisos, ctx: ContextoAvisos): st
     const fecha = fechaDeTextoIso(p.seguimiento);
     if (p.seguimiento.slice(0, 4) !== ctx.hoy.slice(0, 4)) {
       avisos.push(`La fecha de seguimiento (${fecha}) es de otro año. ${REVISA}`);
-    } else if (p.seguimiento < sumarDias(ctx.hoy, -DIAS_AVISO_SEGUIMIENTO)) {
-      avisos.push(`La fecha de seguimiento (${fecha}) es de hace más de ${DIAS_AVISO_SEGUIMIENTO} días. ${REVISA}`);
+    } else if (p.seguimiento < sumarDias(ctx.hoy, -ctx.diasAvisoSeguimiento)) {
+      avisos.push(`La fecha de seguimiento (${fecha}) es de hace más de ${ctx.diasAvisoSeguimiento} días. ${REVISA}`);
     }
   }
   const repetido = ctx.activos.find((a) => a.contacto === p.contacto && a.id !== p.id);

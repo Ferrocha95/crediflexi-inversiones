@@ -5,6 +5,7 @@ import { aplicarFiltros, contarPorEstatus, leerFiltros, type ParametrosUrl, type
 import { rangoSemanaEnTexto, semanaActual, semanaDe, semanasRecientes } from "../../../aplicacion/pipeline/semana";
 import { filaParaPantalla } from "../../../aplicacion/pipeline/vista";
 import { Aviso } from "../../../componentes/ui/Aviso";
+import { leerParametrosPipeline } from "../../../servidor/parametros";
 import { contarArchivados, ejecutivosVisibles, listarProspectos, MENSAJE_ERROR_LECTURA_PIPELINE, type EjecutivoVisible } from "../../../servidor/pipeline/consultas";
 import { exigirUsuario } from "../../../servidor/sesion";
 import { crearClienteServidor } from "../../../servidor/supabase/servidor";
@@ -57,6 +58,18 @@ export default async function PaginaPipeline({ searchParams }: { searchParams: P
   }
 
   const delEjecutivo = (filas: ProspectoFila[]) => (filtros.ejecutivo === null ? filas : filas.filter((f) => f.ejecutivoId === filtros.ejecutivo));
+  const parametros = await leerParametrosPipeline();
+  if (!parametros.ok) {
+    return (
+      <div className="flex w-full max-w-7xl flex-col gap-6 px-4 py-6 sm:px-8 sm:py-8">
+        <h1 className="text-4xl font-extrabold tracking-tight">{TEXTOS.tituloPagina}</h1>
+        <Aviso role="alert" tono="error" titulo={TEXTOS.tituloError}>
+          {parametros.error.mensaje}
+        </Aviso>
+      </div>
+    );
+  }
+
   const base = filtros.archivados ? archivados : activos;
   const filas = aplicarFiltros(base, filtros, hoy).map((f) => filaParaPantalla(f, hoy, usuario.id));
 
@@ -78,7 +91,7 @@ export default async function PaginaPipeline({ searchParams }: { searchParams: P
         ejecutivos={ejecutivos}
         semanas={opciones.map(conTexto)}
         semanaElegida={conTexto(elegida)}
-        contexto={{ hoy, activos: activos.map((a) => ({ id: a.id, nombre: a.nombre, contacto: a.contacto })) }}
+        contexto={{ hoy, diasAvisoSeguimiento: parametros.valor.diasAvisoSeguimiento, activos: activos.map((a) => ({ id: a.id, nombre: a.nombre, contacto: a.contacto })) }}
       />
     </div>
   );

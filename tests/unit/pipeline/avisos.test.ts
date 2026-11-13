@@ -8,7 +8,7 @@ const activos = [
 ];
 
 const avisos = (seguimiento: string | null, contacto = "5599999999", id?: string) =>
-  avisosProspecto({ id, seguimiento, contacto }, { hoy: HOY, activos });
+  avisosProspecto({ id, seguimiento, contacto }, { hoy: HOY, activos, diasAvisoSeguimiento: 60 });
 
 describe("avisosProspecto: fecha de seguimiento", () => {
   it("sin fecha o con fecha reciente no avisa", () => {
@@ -28,7 +28,7 @@ describe("avisosProspecto: fecha de seguimiento", () => {
   });
 
   it("otro año avisa, aunque la fecha sea cercana", () => {
-    expect(avisosProspecto({ seguimiento: "2025-12-31", contacto: "5599999999" }, { hoy: "2026-01-02", activos: [] })).toEqual([
+    expect(avisosProspecto({ seguimiento: "2025-12-31", contacto: "5599999999" }, { hoy: "2026-01-02", activos: [], diasAvisoSeguimiento: 60 })).toEqual([
       "La fecha de seguimiento (31/12/2025) es de otro año. Revisa que sea correcta; puedes guardar de todos modos.",
     ]);
     expect(avisos("2027-01-04")).toEqual([
@@ -40,6 +40,15 @@ describe("avisosProspecto: fecha de seguimiento", () => {
     const r = avisos("2025-03-01");
     expect(r).toHaveLength(1);
     expect(r[0]).toContain("es de otro año");
+  });
+
+  it("los días salen del contexto (parámetro de la semilla), no de un valor fijo", () => {
+    const con30 = (seguimiento: string) =>
+      avisosProspecto({ seguimiento, contacto: "5599999999" }, { hoy: HOY, activos: [], diasAvisoSeguimiento: 30 });
+    expect(con30("2026-09-07")).toEqual([]);
+    expect(con30("2026-09-06")).toEqual([
+      "La fecha de seguimiento (06/09/2026) es de hace más de 30 días. Revisa que sea correcta; puedes guardar de todos modos.",
+    ]);
   });
 });
 
