@@ -5,6 +5,7 @@ export const TEXTOS = {
   introSuperior: "Tus prospectos y los de tu equipo. Los de tu equipo son de solo lectura: solo su dueño los cambia.",
   nuevoProspecto: "Nuevo prospecto",
   descargarExcel: "Descargar Excel",
+  envioViernes: "Envío del viernes",
   importarExcel: "Importar Excel",
   importarFalla: "No se pudo comunicar con el servidor. Revisa que la app siga abierta y vuelve a intentar.",
   importarNoSePudo: "No se pudo importar",

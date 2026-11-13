@@ -35,6 +35,7 @@ describe("cada punto de entrada bajo src/app/(app) comprueba al usuario", () => 
       "src/app/(app)/cotizador/page.tsx",
       "src/app/(app)/diseno/page.tsx",
       "src/app/(app)/page.tsx",
+      "src/app/(app)/pipeline/envio/page.tsx",
       "src/app/(app)/pipeline/page.tsx",
     ]);
     expect(rutas.map(relativo).sort()).toEqual([

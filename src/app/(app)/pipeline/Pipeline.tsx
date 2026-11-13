@@ -1,11 +1,11 @@
 "use client";
 
-import { Archive, ArchiveRestore, Download, Pencil, Plus, Search, Upload } from "lucide-react";
+import { Archive, ArchiveRestore, Download, Pencil, Plus, Search, Send, Upload } from "lucide-react";
 import Form from "next/form";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { MENSAJES_EXCEL, TIPO_XLSX } from "../../../aplicacion/excel/archivo";
+import { MENSAJES_EXCEL } from "../../../aplicacion/excel/archivo";
 import type { ContextoAvisos } from "../../../aplicacion/pipeline/avisos";
 import { hrefPipeline, type Conteo, type Filtros } from "../../../aplicacion/pipeline/filtros";
 import type { Estatus } from "../../../aplicacion/pipeline/normalizar";
@@ -22,6 +22,7 @@ import { Selector } from "../../../componentes/ui/Selector";
 import { TablaPipeline, type FilaPipelineDatos } from "../../../componentes/vistas/TablaPipeline";
 import { archivarProspecto, crearProspecto, editarProspecto, restaurarProspecto, type RespuestaPipeline } from "./acciones";
 import { BarraEstatus } from "./BarraEstatus";
+import { descargarExcelPipeline } from "./descargarExcel";
 import { DialogoImportar } from "./DialogoImportar";
 import { DialogoProspecto, VALORES_NUEVO } from "./DialogoProspecto";
 import { TEXTOS } from "./textosPantalla";
@@ -163,11 +164,7 @@ export function Pipeline({ filtros, filas, totalSinFiltrar, totalArchivados, con
     });
   }
 
-  /**
-   * Descarga PIPELINE_{MES}.xlsx de la semana elegida (y, para un superior,
-   * del ejecutivo del filtro). Se pide con fetch para mostrar los errores en
-   * la pantalla en vez de navegar a una página de error.
-   */
+  /** Descarga PIPELINE_{MES}.xlsx de la semana elegida (y, para un superior, del ejecutivo del filtro). */
   function descargar() {
     if (superior && filtros.ejecutivo === null) {
       notificar({ tono: "error", titulo: TEXTOS.descargaFalla, texto: MENSAJES_EXCEL.eligeEjecutivo });
@@ -176,29 +173,10 @@ export function Pipeline({ filtros, filas, totalSinFiltrar, totalArchivados, con
     iniciarDescarga(async () => {
       const consulta = new URLSearchParams({ semana: semanaElegida.lunes });
       if (superior && filtros.ejecutivo !== null) consulta.set("ejecutivo", filtros.ejecutivo);
-      try {
-        const r = await fetch(`/pipeline/excel?${consulta.toString()}`);
-        if (r.status === 401) {
-          setSesionExpirada(true);
-          return;
-        }
-        if (!r.ok || r.headers.get("content-type") !== TIPO_XLSX) {
-          const cuerpo = (await r.json().catch(() => null)) as { error?: string } | null;
-          notificar({ tono: "error", titulo: TEXTOS.descargaFalla, texto: cuerpo?.error ?? TEXTOS.importarFalla });
-          return;
-        }
-        const nombre = /filename="([^"]+)"/.exec(r.headers.get("content-disposition") ?? "")?.[1] ?? "PIPELINE.xlsx";
-        const url = URL.createObjectURL(await r.blob());
-        const enlace = document.createElement("a");
-        enlace.href = url;
-        enlace.download = nombre;
-        document.body.append(enlace);
-        enlace.click();
-        enlace.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-      } catch {
-        notificar({ tono: "error", titulo: TEXTOS.descargaFalla, texto: TEXTOS.importarFalla });
-      }
+      const r = await descargarExcelPipeline(consulta);
+      if (r.ok) return;
+      if (r.sesionExpirada) setSesionExpirada(true);
+      else notificar({ tono: "error", titulo: TEXTOS.descargaFalla, texto: r.mensaje });
     });
   }
 
@@ -246,6 +224,13 @@ export function Pipeline({ filtros, filas, totalSinFiltrar, totalArchivados, con
           <p className="text-lg text-hielo">{superior ? TEXTOS.introSuperior : TEXTOS.introEjecutivo}</p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Link
+            href="/pipeline/envio"
+            className="superficie inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-xl px-5 font-bold text-blanco transition-colors duration-150 hover:bg-[#164679]"
+          >
+            <Send aria-hidden="true" className="size-5" />
+            {TEXTOS.envioViernes}
+          </Link>
           <Boton variante="secundario" onClick={() => setImportando(true)} icono={<Upload aria-hidden="true" className="size-5" />}>
             {TEXTOS.importarExcel}
           </Boton>
