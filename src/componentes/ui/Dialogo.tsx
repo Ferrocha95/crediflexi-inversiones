@@ -39,7 +39,8 @@ export function Dialogo({ abierto, alCerrar, titulo, children, acciones, etiquet
       }}
       className="dialogo m-auto w-[min(32rem,calc(100vw-2rem))] rounded-2xl p-0 text-blanco"
     >
-      <div className="vidrio flex flex-col gap-4 rounded-2xl p-6">
+      {/* Fondo opaco: detrás puede quedar un botón claro y el texto perdería contraste. */}
+      <div className="flex flex-col gap-4 rounded-2xl border border-hielo/15 bg-marino-alto p-6">
         <div className="flex items-start justify-between gap-4">
           <h2 id={`${id}-titulo`} className="text-2xl font-bold">
             {titulo}
