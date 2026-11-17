@@ -135,6 +135,48 @@ npm run capturas     # capturas a 390, 768 y 1280 px en C:\dev\informes\sprint-2
 Compilan la app y la levantan en `127.0.0.1:3200`. La carpeta de capturas se
 cambia con la variable `CAPTURAS_DIR`.
 
+## Respaldo local
+
+> **Hoy el respaldo va SIN CIFRAR, porque solo hay datos sintéticos.** El
+> respaldo de producción, con datos reales, **sí debe ir cifrado**: está en la
+> lista previa a datos reales (sección "Antes de capturar datos reales" de este
+> README y pendiente (xx) de `PENDIENTES_TECNICOS.md`).
+
+Con Supabase local corriendo (`npm run db:start`):
+
+```bash
+npm run respaldo                                  # respalda en D:\respaldos\crediflexi\AAAA-MM-DD_HHMMSS
+npm run respaldo -- --destino E:\copias\crediflexi  # en otra carpeta (también con la variable RESPALDO_DIR)
+npm run respaldo:probar                           # restaura el respaldo más reciente aparte y lo compara
+```
+
+- **Qué guarda:** `base.dump` (la base local completa, con `pg_dump` en formato
+  custom: tablas de la app, cuentas y metadatos de los archivos),
+  `almacenamiento/` (los archivos de la Biblioteca, que un respaldo de la base no
+  incluye) y `manifiesto.json` (fecha, commit, versión de Postgres, el tamaño y
+  el SHA-256 de cada archivo y una huella md5 por tabla de la app, de las cuentas
+  y de los objetos del almacenamiento).
+- **Dónde:** por omisión en `D:\respaldos\crediflexi`, fuera del repositorio y
+  fuera de C:. El destino debe ser una ruta completa fuera del repositorio; si no,
+  el script se niega. Si algo falla a medias, la carpeta queda como
+  `….incompleto` y no se borra nada. Si la base cambia mientras se respalda, el
+  respaldo falla: vuelve a correrlo con la app sin uso.
+- **Probar la restauración:** `npm run respaldo:probar` toma el respaldo completo
+  más reciente (con `--destino` o `RESPALDO_DIR`, el de esa carpeta), lo restaura
+  en un contenedor de Postgres **aparte** (la misma imagen, sin puertos
+  publicados) y en un volumen aparte, y compara las huellas de las tablas y de
+  cada archivo contra el manifiesto. **Nunca toca la base de desarrollo** y borra
+  el contenedor y el volumen al terminar, pase lo que pase. Al final imprime una
+  sola palabra, `CUADRA` o `NO CUADRA`, y el detalle debajo.
+- **Errores esperados al restaurar:** solo los de los roles
+  `supabase_realtime_admin` y `supabase_functions_admin` (la imagen sola no los
+  trae), cada uno sobre su propio esquema (`realtime` y `supabase_functions`), que
+  la app no usa. Cualquier otro error da `NO CUADRA` y se muestra completo.
+- **Cada cuánto (sugerencia, por confirmar):** al terminar una sesión de trabajo en la que cambien datos, y
+  siempre antes de `npm run db:reset` o de actualizar Supabase o Docker. Un
+  respaldo sin restauración probada no cuenta: corre `npm run respaldo:probar`
+  después.
+
 ## Catálogo de diseño
 
 `http://127.0.0.1:3000/diseno` muestra todos los componentes con datos de
