@@ -31,6 +31,8 @@ export interface PropsEnvioViernes {
 }
 
 const TONO: Record<EstadoArchivo, Tono> = { listo: "positivo", con_avisos: "atencion", pendiente: "neutro" };
+/** La insignia no hace salto de línea: lleva la palabra corta y el detalle va debajo, como texto. */
+const ETIQUETA: Record<EstadoArchivo, string> = { listo: "Listo", con_avisos: "Con avisos", pendiente: "Pendiente" };
 const ICONO = { listo: CircleCheck, con_avisos: TriangleAlert, pendiente: Clock } as const;
 
 export function EnvioViernes({ fecha, semana, archivos, revision, superior, ejecutivos, ejecutivoElegido, error }: PropsEnvioViernes) {
@@ -97,9 +99,10 @@ export function EnvioViernes({ fecha, semana, archivos, revision, superior, ejec
         <ul className="flex flex-col gap-4">
           {archivos.map((a) => (
             <li key={a.clave} className="flex flex-wrap items-center justify-between gap-3">
-              <span className="flex min-w-0 flex-col gap-1.5">
+              <span className="flex min-w-0 flex-col items-start gap-1.5">
                 <span className="font-bold break-all">{a.nombre}</span>
-                <InsigniaTono etiqueta={a.texto} tono={TONO[a.estado]} Icono={ICONO[a.estado]} />
+                <InsigniaTono etiqueta={ETIQUETA[a.estado]} tono={TONO[a.estado]} Icono={ICONO[a.estado]} />
+                {a.estado !== "listo" && <span className="text-sm text-hielo">{a.texto}</span>}
               </span>
               {a.clave === "pipeline" && (
                 <Boton

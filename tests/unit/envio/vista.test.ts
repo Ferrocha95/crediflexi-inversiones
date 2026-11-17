@@ -27,7 +27,7 @@ describe("elegirEjecutivo: un ejecutivo por archivo (docs/FORMATOS_EXCEL.md)", (
   });
 });
 
-describe("estadoArchivos", () => {
+describe("estadoArchivos (la insignia dice el estado; el texto, solo el detalle)", () => {
   const envio = envioDeLaSemana("2026-11-11");
 
   it("pipeline sin avisos: Listo; plan y proyección: Pendiente", () => {
@@ -37,7 +37,7 @@ describe("estadoArchivos", () => {
         clave: "plan_y_proyeccion",
         nombre: "Plan y proyección semanal",
         estado: "pendiente",
-        texto: "Pendiente: llega con el módulo de Plan semanal y Proyección.",
+        texto: "Llega con el módulo de Plan semanal y Proyección.",
       },
     ]);
   });
@@ -47,15 +47,15 @@ describe("estadoArchivos", () => {
     const dos = { id: "02", nombre: "Prospecto Sintético 02", avisos: ["y", "z"] };
     expect(estadoArchivos(envio, { listo: false, total: 5, conAvisos: [uno] })[0]).toMatchObject({
       estado: "con_avisos",
-      texto: "Con avisos: 1 prospecto por revisar",
+      texto: "1 prospecto por revisar",
     });
     expect(estadoArchivos(envio, { listo: false, total: 5, conAvisos: [uno, dos] })[0]).toMatchObject({
       estado: "con_avisos",
-      texto: "Con avisos: 2 prospectos por revisar",
+      texto: "2 prospectos por revisar",
     });
   });
 
   it("sin revisión (no se eligió ejecutivo): el pipeline queda Pendiente de revisar", () => {
-    expect(estadoArchivos(envio, null)[0]).toMatchObject({ estado: "pendiente", texto: "Pendiente: elige un ejecutivo para revisarlo." });
+    expect(estadoArchivos(envio, null)[0]).toMatchObject({ estado: "pendiente", texto: "Elige un ejecutivo para revisarlo." });
   });
 });

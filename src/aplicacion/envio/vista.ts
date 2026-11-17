@@ -42,16 +42,16 @@ export interface ArchivoConEstado {
 
 const prospectos = (n: number) => (n === 1 ? "1 prospecto" : `${n} prospectos`);
 
-/** Estado de cada archivo. "Listo" = sin avisos en la revisión. Sin revisión, el pipeline queda pendiente. */
+/**
+ * Estado de cada archivo. "Listo" = sin avisos en la revisión. Sin revisión, el pipeline queda pendiente.
+ * La pantalla muestra el estado en una insignia y `texto` debajo, como detalle (sin repetir el estado).
+ */
 export function estadoArchivos(envio: EnvioViernes, revision: RevisionEnvio | null): ArchivoConEstado[] {
   return envio.archivos.map((a): ArchivoConEstado => {
     const base = { clave: a.clave, nombre: a.nombre };
-    if (!a.disponible) {
-      const nota = a.nota ?? "";
-      return { ...base, estado: "pendiente", texto: `Pendiente: ${nota.charAt(0).toLowerCase()}${nota.slice(1)}` };
-    }
-    if (revision === null) return { ...base, estado: "pendiente", texto: "Pendiente: elige un ejecutivo para revisarlo." };
+    if (!a.disponible) return { ...base, estado: "pendiente", texto: a.nota ?? "" };
+    if (revision === null) return { ...base, estado: "pendiente", texto: "Elige un ejecutivo para revisarlo." };
     if (revision.listo) return { ...base, estado: "listo", texto: "Listo" };
-    return { ...base, estado: "con_avisos", texto: `Con avisos: ${prospectos(revision.conAvisos.length)} por revisar` };
+    return { ...base, estado: "con_avisos", texto: `${prospectos(revision.conAvisos.length)} por revisar` };
   });
 }
