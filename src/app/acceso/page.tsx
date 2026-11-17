@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import { redirect } from "next/navigation";
 import { MENSAJES_ACCESO } from "../../aplicacion/acceso/mensajes";
+import { rutaSegundoFactor } from "../../aplicacion/acceso/rutas";
 import { siguienteSeguro } from "../../aplicacion/acceso/siguiente";
 import { AvisoEntorno } from "../../componentes/estructura/AvisoEntorno";
 import { TarjetaVidrio } from "../../componentes/ui/TarjetaVidrio";
@@ -14,7 +15,8 @@ export const metadata: Metadata = { title: "Entrar · Crediflexi Inversiones" };
 /**
  * Pantalla de acceso: una sola tarjeta de vidrio sobre el azul marino, sin
  * menú. Con sesión activa no hace falta: va directo al siguiente. Con sesión
- * de un usuario inactivo, pasa por /acceso/salir para cerrarla. Fuera de
+ * sin el segundo factor (aal1), va a /acceso/segundo-factor. Con sesión de un
+ * usuario inactivo, pasa por /acceso/salir para cerrarla. Fuera de
  * producción lleva arriba la franja del entorno de prueba.
  */
 export default async function Acceso({ searchParams }: PageProps<"/acceso">) {
@@ -24,6 +26,7 @@ export default async function Acceso({ searchParams }: PageProps<"/acceso">) {
   // Si la base no responde, la pantalla se muestra igual, con el aviso.
   const sesion: Sesion | null = await resolverSesion().catch(() => null);
   if (sesion?.tipo === "activo") redirect(siguiente);
+  if (sesion?.tipo === "requiere_factor") redirect(rutaSegundoFactor(siguiente));
   if (sesion?.tipo === "inactivo") redirect(RUTA_SALIR);
 
   const aviso = sesion === null ? MENSAJE_ERROR_LECTURA : parametros.aviso === "inactivo" ? MENSAJES_ACCESO.inactivo : null;

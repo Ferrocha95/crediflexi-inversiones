@@ -19,6 +19,11 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: 0,
+  // 60 s por prueba (antes 30, el valor por omisión): desde el segundo factor
+  // (Sprint 2b, E13) cada usuario de prueba registra su TOTP al crearse y cada
+  // inicio de sesión pasa por /acceso/segundo-factor. Solas tardan de 7 a 17 s;
+  // con la suite completa en paralelo, cinco pasaron de 30 s sin ningún error.
+  timeout: 60_000,
   reporter: [["list"]],
   use: {
     baseURL: `http://127.0.0.1:${PUERTO}`,

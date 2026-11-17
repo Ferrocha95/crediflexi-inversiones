@@ -18,7 +18,7 @@ vi.mock("@supabase/ssr", () => ({
         getClaims: async () => {
           if (escenario.accion === "refresca") guardar();
           else borrar();
-          return { data: { claims: { sub: "00000000-0000-4000-8000-000000000001" } }, error: null };
+          return { data: { claims: { sub: "00000000-0000-4000-8000-000000000001", aal: "aal2" } }, error: null };
         },
         signOut: async () => {
           borrar();

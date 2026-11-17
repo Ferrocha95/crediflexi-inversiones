@@ -26,7 +26,7 @@ vi.mock("../../src/servidor/supabase/servidor", () => ({
 
 import { confirmarImportacion } from "../../src/app/(app)/pipeline/acciones";
 import { Registro, comoAdmin, type UsuarioCreado } from "./admin";
-import { iniciarSesion } from "./clientes";
+import { iniciarSesionConFactor } from "./clientes";
 
 const admin = comoAdmin();
 const reg = new Registro(admin);
@@ -35,7 +35,8 @@ let gerente: UsuarioCreado;
 let ejecutivo: UsuarioCreado;
 
 async function como(u: UsuarioCreado): Promise<SupabaseClient> {
-  const c = await iniciarSesion(u.correo, u.contrasena);
+  // Las acciones de la app exigen el segundo factor (aal2) desde el Sprint 2b, E13.
+  const c = await iniciarSesionConFactor(u.correo, u.contrasena, admin);
   actual.cliente = c;
   return c;
 }

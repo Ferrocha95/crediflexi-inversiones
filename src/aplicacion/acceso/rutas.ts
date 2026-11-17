@@ -2,6 +2,17 @@
 export const RUTA_ACCESO = "/acceso";
 
 /**
+ * Pantalla del segundo factor (registrar o verificar el TOTP). Está bajo
+ * /acceso, así que queda fuera del refresco del proxy: no hay bucle.
+ */
+export const RUTA_SEGUNDO_FACTOR = `${RUTA_ACCESO}/segundo-factor`;
+
+/** /acceso/segundo-factor con el destino en `siguiente`; sin él si el destino es el inicio. */
+export function rutaSegundoFactor(siguiente: string): string {
+  return siguiente === "/" ? RUTA_SEGUNDO_FACTOR : `${RUTA_SEGUNDO_FACTOR}?siguiente=${encodeURIComponent(siguiente)}`;
+}
+
+/**
  * Archivos de la carpeta public. Se sirven sin sesión. Una prueba revisa que
  * esta lista coincida con la carpeta: si agregas un archivo, agrégalo aquí.
  */

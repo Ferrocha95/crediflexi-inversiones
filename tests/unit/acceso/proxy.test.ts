@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Cliente falso de Supabase: getClaims responde según el escenario y, como el
 // real, puede llamar a setAll con cookies nuevas y encabezados de caché.
-const escenario = vi.hoisted(() => ({ conSesion: false, refresca: false }));
+const escenario = vi.hoisted(() => ({ conSesion: false, refresca: false, aal: "aal2" as string | undefined }));
 const crearCliente = vi.hoisted(() => vi.fn());
 
 vi.mock("@supabase/ssr", () => ({
@@ -20,7 +20,7 @@ vi.mock("@supabase/ssr", () => ({
             });
           }
           return escenario.conSesion
-            ? { data: { claims: { sub: "00000000-0000-4000-8000-000000000001" } }, error: null }
+            ? { data: { claims: { sub: "00000000-0000-4000-8000-000000000001", ...(escenario.aal === undefined ? {} : { aal: escenario.aal }) } }, error: null }
             : { data: null, error: null };
         },
       },
@@ -41,6 +41,7 @@ const peticion = (ruta: string, host = "127.0.0.1:3000") =>
 beforeEach(() => {
   escenario.conSesion = false;
   escenario.refresca = false;
+  escenario.aal = "aal2";
   crearCliente.mockClear();
   vi.stubEnv("SUPABASE_URL", "http://127.0.0.1:54321");
   vi.stubEnv("SUPABASE_PUBLISHABLE_KEY", "llave-sintetica-de-prueba");
@@ -125,6 +126,49 @@ describe("actualizarSesion", () => {
       expect(crearCliente).not.toHaveBeenCalled();
     },
   );
+});
+
+describe("actualizarSesion: sesión sin segundo factor (aal1)", () => {
+  beforeEach(() => {
+    escenario.conSesion = true;
+    escenario.aal = "aal1";
+  });
+
+  it("una navegación va al segundo factor con la ruta y la consulta en siguiente", async () => {
+    const r = await actualizarSesion(peticion("/cotizador?monto=50000"));
+    expect(r.status).toBe(307);
+    const destino = new URL(r.headers.get("location")!);
+    expect(destino.pathname).toBe("/acceso/segundo-factor");
+    expect(destino.searchParams.get("siguiente")).toBe("/cotizador?monto=50000");
+  });
+
+  it("en la raíz va al segundo factor sin siguiente", async () => {
+    const destino = new URL((await actualizarSesion(peticion("/"))).headers.get("location")!);
+    expect(destino.pathname).toBe("/acceso/segundo-factor");
+    expect(destino.searchParams.has("siguiente")).toBe(false);
+  });
+
+  it("un token sin claim aal cuenta como aal1", async () => {
+    escenario.aal = undefined;
+    expect(new URL((await actualizarSesion(peticion("/pipeline"))).headers.get("location")!).pathname).toBe("/acceso/segundo-factor");
+  });
+
+  it("un POST o una acción recibe 401 en text/plain, no HTML", async () => {
+    const r = await actualizarSesion(
+      new NextRequest("http://127.0.0.1:3000/cotizador/pdf", { method: "POST", headers: { host: "127.0.0.1:3000" }, body: "{}" }),
+    );
+    expect(r.status).toBe(401);
+    expect(r.headers.get("content-type")).toBe("text/plain");
+  });
+
+  it("la redirección conserva las cookies renovadas", async () => {
+    escenario.refresca = true;
+    expect((await actualizarSesion(peticion("/cotizador"))).cookies.get("sb-local-auth-token")?.value).toBe("renovada");
+  });
+
+  it("/acceso/segundo-factor queda fuera del proxy (sin bucle)", () => {
+    expect(rutaSinRefresco("/acceso/segundo-factor")).toBe(true);
+  });
 });
 
 describe("actualizarSesion: peticiones que no son de navegación", () => {

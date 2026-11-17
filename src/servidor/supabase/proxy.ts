@@ -1,6 +1,6 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { RUTA_ACCESO, rutaSinRefresco } from "../../aplicacion/acceso/rutas";
+import { RUTA_ACCESO, RUTA_SEGUNDO_FACTOR, rutaSinRefresco } from "../../aplicacion/acceso/rutas";
 import { MENSAJE_SESION_EXPIRADA } from "../../componentes/acceso/textos";
 import { configSupabase } from "./config";
 
@@ -90,6 +90,29 @@ export async function actualizarSesion(request: NextRequest): Promise<NextRespon
     const siguiente = request.nextUrl.pathname + request.nextUrl.search;
     if (siguiente !== "/") destino.searchParams.set("siguiente", siguiente);
 
+    const redireccion = NextResponse.redirect(destino);
+    for (const cookie of respuesta.cookies.getAll()) redireccion.cookies.set(cookie);
+    for (const [clave, valor] of Object.entries(encabezadosDeCache)) redireccion.headers.set(clave, valor);
+    return redireccion;
+  }
+
+  // Segundo factor obligatorio: sin aal2 (o sin claim aal) no se entra a la
+  // app. Una navegación va a /acceso/segundo-factor con el destino; un POST o
+  // una acción recibe el mismo 401 de arriba.
+  if (data.claims.aal !== "aal2") {
+    if (!esNavegacion(request)) {
+      const rechazo = new NextResponse(MENSAJE_SESION_EXPIRADA, {
+        status: 401,
+        headers: { "content-type": "text/plain", "cache-control": "no-store" },
+      });
+      for (const cookie of respuesta.cookies.getAll()) rechazo.cookies.set(cookie);
+      return rechazo;
+    }
+    const destino = request.nextUrl.clone();
+    destino.pathname = RUTA_SEGUNDO_FACTOR;
+    destino.search = "";
+    const siguiente = request.nextUrl.pathname + request.nextUrl.search;
+    if (siguiente !== "/") destino.searchParams.set("siguiente", siguiente);
     const redireccion = NextResponse.redirect(destino);
     for (const cookie of respuesta.cookies.getAll()) redireccion.cookies.set(cookie);
     for (const [clave, valor] of Object.entries(encabezadosDeCache)) redireccion.headers.set(clave, valor);

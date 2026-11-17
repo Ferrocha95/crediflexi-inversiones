@@ -3,6 +3,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { MENSAJES_ACCESO, mensajeDeErrorAuth } from "../../aplicacion/acceso/mensajes";
+import { rutaSegundoFactor } from "../../aplicacion/acceso/rutas";
 import { siguienteSeguro } from "../../aplicacion/acceso/siguiente";
 import { hostAutorizado, MENSAJE_HOST_NO_AUTORIZADO } from "../../servidor/guardiaHost";
 import { leerUsuario, MENSAJE_ERROR_LECTURA } from "../../servidor/sesion";
@@ -23,10 +24,11 @@ function texto(datos: FormData, campo: string): string {
 
 /**
  * Entrar con correo y contraseña. Repite el guardia de host del proxy. Después
- * de signInWithPassword confirma la sesión con getClaims() y lee la fila del
- * usuario con RLS: si no hay fila (inactivo), cierra la sesión en ese momento.
- * Solo redirige a un `siguiente` relativo y local. No registra nada de lo
- * recibido.
+ * de signInWithPassword confirma la sesión con getClaims(). Con aal1 (lo
+ * normal: falta el segundo factor) manda a /acceso/segundo-factor sin leer
+ * public.usuarios. Solo si Auth ya entregara aal2 lee la fila del usuario con
+ * RLS: si no hay fila (inactivo), cierra la sesión en ese momento. Solo
+ * redirige a un `siguiente` relativo y local. No registra nada de lo recibido.
  */
 export async function iniciarSesion(_previo: EstadoAcceso, datos: FormData): Promise<EstadoAcceso> {
   if (!hostAutorizado((await headers()).get("host"))) return { error: MENSAJE_HOST_NO_AUTORIZADO };
@@ -45,6 +47,12 @@ export async function iniciarSesion(_previo: EstadoAcceso, datos: FormData): Pro
   const authId = data?.claims?.sub;
   if (!authId) return fallo(MENSAJES_ACCESO.sinServicio);
 
+  // Con contraseña sola la sesión es aal1: sigue el segundo factor, obligatorio.
+  // Aquí NO se lee public.usuarios (con aal1 la fila no se vería); si el
+  // usuario está inactivo, se detecta ya con aal2 (resolverSesion).
+  const siguiente = siguienteSeguro(texto(datos, "siguiente"));
+  if (data?.claims?.aal !== "aal2") redirect(rutaSegundoFactor(siguiente));
+
   let usuario;
   try {
     usuario = await leerUsuario(cliente, authId);
@@ -57,7 +65,7 @@ export async function iniciarSesion(_previo: EstadoAcceso, datos: FormData): Pro
     return fallo(MENSAJES_ACCESO.inactivo);
   }
 
-  redirect(siguienteSeguro(texto(datos, "siguiente")));
+  redirect(siguiente);
 }
 
 /**

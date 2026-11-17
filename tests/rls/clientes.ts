@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { inject } from "vitest";
+import { codigoTotp } from "../totp";
 import { OPCIONES_CLIENTE } from "./entorno";
 import { correoDe, type ClaveUsuario } from "./fixtures";
 
@@ -27,6 +28,42 @@ export async function iniciarSesion(
         "Revisa que la cuenta de prueba se haya creado.",
     );
   }
+  return cliente;
+}
+
+// Claves TOTP de las cuentas de prueba registradas en este proceso (solo en
+// memoria, nunca se imprimen).
+const secretos = new Map<string, string>();
+
+/**
+ * Como iniciarSesion, pero completa el segundo factor: la sesión queda en aal2,
+ * como la de una persona que ya escribió su código (las cuentas de prueba
+ * también llevan MFA, sin excepción por dominio). Si la cuenta ya tiene un
+ * factor verificado cuya clave no se conoce en este proceso, `admin` (el
+ * cliente de tests/rls/admin.ts, que pasa quien llama: este módulo no carga la
+ * llave de servicio) lo borra y se registra uno nuevo: es el mismo
+ * procedimiento previsto para un factor perdido.
+ */
+export async function iniciarSesionConFactor(correo: string, contrasena: string, admin: SupabaseClient): Promise<SupabaseClient> {
+  const cliente = await iniciarSesion(correo, contrasena);
+  const lista = await cliente.auth.mfa.listFactors();
+  if (lista.error) throw new Error(`No se pudieron leer los factores de ${correo}: ${lista.error.message}`);
+  let factorId = lista.data.totp[0]?.id;
+  let secreto = secretos.get(correo);
+  if (factorId === undefined || secreto === undefined) {
+    const { data: usuario } = await cliente.auth.getUser();
+    for (const f of lista.data.all) {
+      const borrado = await admin.auth.admin.mfa.deleteFactor({ userId: usuario.user!.id, id: f.id });
+      if (borrado.error) throw new Error(`No se pudo borrar un factor anterior de ${correo}: ${borrado.error.message}`);
+    }
+    const alta = await cliente.auth.mfa.enroll({ factorType: "totp", friendlyName: "App de autenticación" });
+    if (alta.error) throw new Error(`No se pudo registrar el segundo factor de ${correo}: ${alta.error.message}`);
+    factorId = alta.data.id;
+    secreto = alta.data.totp.secret;
+    secretos.set(correo, secreto);
+  }
+  const verificacion = await cliente.auth.mfa.challengeAndVerify({ factorId, code: codigoTotp(secreto) });
+  if (verificacion.error) throw new Error(`No se pudo verificar el segundo factor de ${correo}: ${verificacion.error.message}`);
   return cliente;
 }
 

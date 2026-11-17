@@ -10,6 +10,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { expect, type Page } from "@playwright/test";
 import { generarContrasena } from "../../scripts/contrasena.mjs";
 import { leerEntornoLocal, OPCIONES_CLIENTE } from "../rls/entorno";
+import { codigoTotp } from "../totp";
 
 export const DOMINIO_E2E = "@e2e.test";
 export const ORGANIZACION_E2E = "Organización E2E";
@@ -30,7 +31,16 @@ export interface UsuarioE2E {
   readonly contrasena: string;
   readonly authId: string;
   readonly usuarioId: string;
+  /** Clave TOTP (base32) del segundo factor ya verificado; null si se creó sin factor. Nunca se imprime. */
+  readonly secreto: string | null;
 }
+
+/**
+ * Claves TOTP por correo, solo en la memoria de este proceso: entrar() las usa
+ * para escribir el código en /acceso/segundo-factor. Las cuentas de prueba
+ * también llevan MFA, sin excepción por dominio (decisión de Fernando, P3).
+ */
+const secretos = new Map<string, string>();
 
 let cliente: SupabaseClient | null = null;
 function admin(): SupabaseClient {
@@ -59,8 +69,30 @@ async function idSucursalE2E(): Promise<string> {
   return data.id as string;
 }
 
-/** Usuario activo con contraseña aleatoria (12 o más caracteres, minúscula, mayúscula y dígito). */
-export async function crearUsuarioE2E(datos: { correo: string; nombre: string; rol: string; jefeId?: string }): Promise<UsuarioE2E> {
+/**
+ * Registra y verifica un factor TOTP para la cuenta, con su propia sesión (no
+ * con la llave de servicio): inicia sesión con la contraseña, enroll, el código
+ * calculado con tests/totp.ts y challengeAndVerify. Devuelve la clave.
+ */
+async function registrarFactorE2E(correo: string, contrasena: string): Promise<string> {
+  const { url, llavePublicable } = leerEntornoLocal();
+  const propio = createClient(url, llavePublicable, OPCIONES_CLIENTE);
+  const sesion = await propio.auth.signInWithPassword({ email: correo, password: contrasena });
+  if (sesion.error) falla(`iniciar sesión como ${correo} para registrar su segundo factor`, sesion.error.message);
+  const alta = await propio.auth.mfa.enroll({ factorType: "totp", friendlyName: "App de autenticación" });
+  if (alta.error) falla(`registrar el segundo factor de ${correo}`, alta.error.message);
+  const verificacion = await propio.auth.mfa.challengeAndVerify({ factorId: alta.data.id, code: codigoTotp(alta.data.totp.secret) });
+  if (verificacion.error) falla(`verificar el segundo factor de ${correo}`, verificacion.error.message);
+  await propio.auth.signOut({ scope: "local" });
+  return alta.data.totp.secret;
+}
+
+/**
+ * Usuario activo con contraseña aleatoria (12 o más caracteres, minúscula,
+ * mayúscula y dígito) y, salvo `sinFactor`, con su segundo factor TOTP ya
+ * registrado y verificado.
+ */
+export async function crearUsuarioE2E(datos: { correo: string; nombre: string; rol: string; jefeId?: string; sinFactor?: boolean }): Promise<UsuarioE2E> {
   const contrasena = generarContrasena();
   const cuenta = await admin().auth.admin.createUser({ email: datos.correo, password: contrasena, email_confirm: true });
   if (cuenta.error) falla(`crear la cuenta ${datos.correo}`, cuenta.error.message);
@@ -70,7 +102,9 @@ export async function crearUsuarioE2E(datos: { correo: string; nombre: string; r
     .select("id")
     .single();
   if (fila.error) falla(`crear el usuario ${datos.nombre}`, fila.error.message);
-  return { correo: datos.correo, contrasena, authId: cuenta.data.user.id, usuarioId: fila.data.id as string };
+  const secreto = datos.sinFactor ? null : await registrarFactorE2E(datos.correo, contrasena);
+  if (secreto !== null) secretos.set(datos.correo, secreto);
+  return { correo: datos.correo, contrasena, authId: cuenta.data.user.id, usuarioId: fila.data.id as string, secreto };
 }
 
 /** Correo único para un usuario de una sola prueba. */
@@ -345,12 +379,54 @@ export async function borrarTodoE2E(): Promise<void> {
   }
 }
 
-/** Entra por la pantalla de acceso y espera a salir de ella. */
+/** Milisegundos hasta el siguiente paso de 30 s del TOTP, más un margen. */
+const hastaSiguientePaso = () => 30_000 - (Date.now() % 30_000) + 500;
+
+/**
+ * Completa /acceso/segundo-factor: escribe el código (o, si la cuenta no tiene
+ * factor, lo registra por la pantalla con la clave que muestra). Si Auth
+ * rechaza el código, por ejemplo porque se acaba de usar ese mismo código al
+ * registrar el factor, espera al siguiente paso de 30 s y lo intenta una vez más.
+ */
+async function completarSegundoFactor(page: Page, correo: string): Promise<void> {
+  const registrar = page.getByRole("button", { name: "Generar mi código QR" });
+  const campo = page.getByLabel("Código de 6 dígitos");
+  await expect(registrar.or(campo)).toBeVisible({ timeout: 20_000 });
+  let boton = "Verificar";
+  if (await registrar.isVisible()) {
+    await registrar.click();
+    await expect(campo).toBeVisible({ timeout: 20_000 });
+    const clave = ((await page.getByText(/^[A-Z2-7]{4}( [A-Z2-7]{1,4})+$/).textContent()) ?? "").replace(/\s/g, "");
+    secretos.set(correo, clave);
+    boton = "Activar y entrar";
+  }
+  const secreto = secretos.get(correo);
+  if (secreto === undefined) throw new Error(`No hay clave TOTP en memoria para ${correo}: créalo con crearUsuarioE2E en este mismo proceso.`);
+  const incorrecto = page.getByRole("alert").filter({ hasText: "El código no es correcto" });
+  for (let intento = 0; intento < 2; intento++) {
+    await campo.fill(codigoTotp(secreto));
+    await page.getByRole("button", { name: boton }).click();
+    const resultado = await Promise.race([
+      page.waitForURL((u) => !u.pathname.startsWith("/acceso"), { timeout: 20_000 }).then(() => "dentro" as const),
+      incorrecto.waitFor({ timeout: 20_000 }).then(() => "rechazado" as const),
+    ]);
+    if (resultado === "dentro") return;
+    await page.waitForTimeout(hastaSiguientePaso());
+  }
+  throw new Error(`Auth rechazó dos veces el código TOTP de ${correo}.`);
+}
+
+/**
+ * Entra por la pantalla de acceso, completa el segundo factor (obligatorio) y
+ * espera a salir de /acceso.
+ */
 export async function entrar(page: Page, correo: string, contrasena: string, ruta = "/acceso"): Promise<void> {
   await page.goto(ruta);
   await page.getByLabel("Correo").fill(correo);
   await page.getByLabel("Contraseña").fill(contrasena);
   await page.getByRole("button", { name: "Entrar" }).click();
   // Con varias pruebas iniciando sesión a la vez, Auth puede tardar más de los 5 s por omisión.
+  await page.waitForURL((u) => u.pathname !== "/acceso", { timeout: 20_000 });
+  if (new URL(page.url()).pathname === "/acceso/segundo-factor") await completarSegundoFactor(page, correo);
   await expect(page).not.toHaveURL(/\/acceso/, { timeout: 20_000 });
 }

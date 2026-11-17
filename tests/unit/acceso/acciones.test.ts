@@ -3,7 +3,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const estado = vi.hoisted(() => ({
   host: "127.0.0.1:3000" as string | null,
   errorAcceso: null as null | { code?: string; status?: number },
-  claims: null as null | { sub: string },
+  claims: null as null | { sub: string; aal?: string },
+  /** Nivel del token tras signInWithPassword: aal1 siempre en la app real; aal2 solo para probar el camino de siempre. */
+  aalTrasEntrar: "aal1",
   fila: null as null | Record<string, unknown>,
   errorConsulta: null as null | { message: string },
   llamadas: [] as string[],
@@ -24,7 +26,7 @@ vi.mock("../../../src/servidor/supabase/servidor", () => ({
     auth: {
       signInWithPassword: async () => {
         estado.llamadas.push("signIn");
-        if (estado.errorAcceso === null) estado.claims = { sub: "00000000-0000-4000-8000-0000000000aa" };
+        if (estado.errorAcceso === null) estado.claims = { sub: "00000000-0000-4000-8000-0000000000aa", aal: estado.aalTrasEntrar };
         return { data: {}, error: estado.errorAcceso };
       },
       getClaims: async () => {
@@ -38,6 +40,7 @@ vi.mock("../../../src/servidor/supabase/servidor", () => ({
       },
     },
     from: () => ({
+      ...(estado.llamadas.push("usuarios") ? {} : {}),
       select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: estado.errorConsulta ? null : estado.fila, error: estado.errorConsulta }) }) }),
     }),
   }),
@@ -63,6 +66,7 @@ beforeEach(() => {
   estado.fila = FILA;
   estado.errorConsulta = null;
   estado.llamadas = [];
+  estado.aalTrasEntrar = "aal1";
 });
 
 describe("iniciarSesion", () => {
@@ -90,18 +94,32 @@ describe("iniciarSesion", () => {
     expect((await iniciarSesion({ error: null }, formulario(DATOS))).error).toBe(MENSAJES_ACCESO.demasiadosIntentos);
   });
 
-  it("al entrar redirige al siguiente local y confirma la sesión con getClaims", async () => {
+  it("al entrar (aal1) manda al segundo factor con el siguiente, sin leer public.usuarios", async () => {
     await expect(iniciarSesion({ error: null }, formulario({ ...DATOS, siguiente: "/cotizador?plazo=12" }))).rejects.toThrow(
-      "REDIRECCION:/cotizador?plazo=12",
+      "REDIRECCION:/acceso/segundo-factor?siguiente=%2Fcotizador%3Fplazo%3D12",
     );
     expect(estado.llamadas).toEqual(["signIn", "getClaims"]);
   });
 
-  it.each(["//evil.example", "https://evil.example", "/\\evil.example", "cotizador"])("con siguiente %j redirige al inicio", async (siguiente) => {
-    await expect(iniciarSesion({ error: null }, formulario({ ...DATOS, siguiente }))).rejects.toThrow(/^REDIRECCION:\/$/);
+  it("un usuario inactivo pasa primero por el segundo factor: con aal1 no se lee su fila", async () => {
+    estado.fila = null;
+    await expect(iniciarSesion({ error: null }, formulario(DATOS))).rejects.toThrow("REDIRECCION:/acceso/segundo-factor");
+    expect(estado.llamadas).not.toContain("usuarios");
   });
 
-  it("si no se puede leer la fila del usuario, cierra la sesión y lo dice sin tirar la pantalla", async () => {
+  it("si Auth ya entrega aal2, sigue el camino de siempre: redirige al siguiente", async () => {
+    estado.aalTrasEntrar = "aal2";
+    await expect(iniciarSesion({ error: null }, formulario({ ...DATOS, siguiente: "/cotizador?plazo=12" }))).rejects.toThrow(
+      "REDIRECCION:/cotizador?plazo=12",
+    );
+  });
+
+  it.each(["//evil.example", "https://evil.example", "/\\evil.example", "cotizador"])("con siguiente %j va al segundo factor sin siguiente", async (siguiente) => {
+    await expect(iniciarSesion({ error: null }, formulario({ ...DATOS, siguiente }))).rejects.toThrow(/^REDIRECCION:\/acceso\/segundo-factor$/);
+  });
+
+  it("con aal2, si no se puede leer la fila del usuario, cierra la sesión y lo dice sin tirar la pantalla", async () => {
+    estado.aalTrasEntrar = "aal2";
     estado.errorConsulta = { message: "falla sintética" };
     const r = await iniciarSesion({ error: null }, formulario(DATOS));
     expect(r.error).toMatch(/No se pudo leer tu usuario/);
@@ -115,7 +133,8 @@ describe("iniciarSesion", () => {
     expect(JSON.stringify(r)).not.toContain(DATOS.contrasena);
   });
 
-  it("un usuario inactivo no se queda con la sesión: se cierra y recibe el mensaje", async () => {
+  it("con aal2, un usuario inactivo no se queda con la sesión: se cierra y recibe el mensaje", async () => {
+    estado.aalTrasEntrar = "aal2";
     estado.fila = null;
     const r = await iniciarSesion({ error: null }, formulario(DATOS));
     expect(r.error).toBe(MENSAJES_ACCESO.inactivo);

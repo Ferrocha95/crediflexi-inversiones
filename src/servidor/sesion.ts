@@ -1,7 +1,8 @@
 import "server-only";
 import { redirect } from "next/navigation";
 import { cache } from "react";
-import { RUTA_ACCESO } from "../aplicacion/acceso/rutas";
+import { RUTA_ACCESO, RUTA_SEGUNDO_FACTOR } from "../aplicacion/acceso/rutas";
+import { leerSegundoFactor } from "./segundoFactor";
 import { crearClienteServidor } from "./supabase/servidor";
 
 export type Rol = "DIRECTOR_REGIONAL" | "GERENTE" | "EJECUTIVO";
@@ -16,7 +17,12 @@ export interface UsuarioSesion {
 
 export type Sesion =
   | { readonly tipo: "sin_sesion" }
-  /** Sesión válida en Auth, pero sin fila en usuarios: inactivo (RLS no la devuelve). */
+  /**
+   * Sesión con correo y contraseña (aal1), sin el segundo factor todavía. No
+   * se lee public.usuarios: solo el correo del token y si ya tiene factor.
+   */
+  | { readonly tipo: "requiere_factor"; readonly correo: string; readonly modo: "registrar" | "verificar" }
+  /** Sesión aal2 válida en Auth, pero sin fila en usuarios: inactivo (RLS no la devuelve). */
   | { readonly tipo: "inactivo" }
   | { readonly tipo: "activo"; readonly usuario: UsuarioSesion };
 
@@ -45,30 +51,41 @@ export async function leerUsuario(cliente: Cliente, authId: string): Promise<Usu
   return { id: fila.id, authId, nombre: fila.nombre, rol: fila.rol, sucursal: fila.sucursal };
 }
 
-/** Estado de la sesión de esta petición (se calcula una vez por render). */
+/**
+ * Estado de la sesión de esta petición (se calcula una vez por render).
+ *   1. getClaims() (token firmado): sin `sub`, no hay sesión.
+ *   2. Si el token no es aal2 (o no trae `aal`), NO se lee public.usuarios: con
+ *      la política de aal2 la fila no se vería y se confundiría con inactivo.
+ *      Se responde requiere_factor con el correo del token y, con
+ *      mfa.listFactors() (servicio de Auth), si toca registrar o verificar.
+ *   3. Solo con aal2 se lee la fila: sin fila, inactivo.
+ * Ver src/servidor/segundoFactor.ts.
+ */
 export const resolverSesion = cache(async (): Promise<Sesion> => {
   const cliente = await crearClienteServidor();
-  const { data } = await cliente.auth.getClaims();
-  const authId = data?.claims?.sub;
-  if (!authId) return { tipo: "sin_sesion" };
-  const usuario = await leerUsuario(cliente, authId);
+  const factor = await leerSegundoFactor(cliente);
+  if (factor === null) return { tipo: "sin_sesion" };
+  if (!factor.aal2) return { tipo: "requiere_factor", correo: factor.correo, modo: factor.modo };
+  const usuario = await leerUsuario(cliente, factor.authId);
   return usuario === null ? { tipo: "inactivo" } : { tipo: "activo", usuario };
 });
 
-/** Usuario con sesión y activo; null si no hay sesión o si está inactivo. */
+/** Usuario con sesión aal2 y activo; null si no hay sesión, si falta el segundo factor o si está inactivo. */
 export const usuarioActual = cache(async (): Promise<UsuarioSesion | null> => {
   const sesion = await resolverSesion();
   return sesion.tipo === "activo" ? sesion.usuario : null;
 });
 
 /**
- * Usuario activo o redirección. Sin sesión, a /acceso. Con sesión de un usuario
- * inactivo, a /acceso/salir, que cierra la sesión y muestra el aviso: un
- * componente de servidor no puede borrar cookies, y mandarlo directo a
- * /acceso dejaría la sesión viva.
+ * Usuario activo o redirección. Sin sesión, a /acceso. Sin el segundo factor
+ * (aal1), a /acceso/segundo-factor: registrarlo es obligatorio y no se puede
+ * posponer. Con sesión de un usuario inactivo, a /acceso/salir, que cierra la
+ * sesión y muestra el aviso: un componente de servidor no puede borrar
+ * cookies, y mandarlo directo a /acceso dejaría la sesión viva.
  */
 export async function exigirUsuario(): Promise<UsuarioSesion> {
   const sesion = await resolverSesion();
   if (sesion.tipo === "activo") return sesion.usuario;
+  if (sesion.tipo === "requiere_factor") redirect(RUTA_SEGUNDO_FACTOR);
   redirect(sesion.tipo === "inactivo" ? RUTA_SALIR : RUTA_ACCESO);
 }

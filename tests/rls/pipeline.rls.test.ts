@@ -29,7 +29,7 @@ import { archivarProspecto, crearProspecto, editarProspecto, restaurarProspecto 
 import { MENSAJE_SESION_EXPIRADA } from "../../src/componentes/acceso/textos";
 import { contarArchivados, ejecutivosVisibles, listarProspectos } from "../../src/servidor/pipeline/consultas";
 import { Registro, comoAdmin, type UsuarioCreado } from "./admin";
-import { iniciarSesion } from "./clientes";
+import { iniciarSesionConFactor } from "./clientes";
 
 const admin = comoAdmin();
 const reg = new Registro(admin);
@@ -39,7 +39,8 @@ let ejecutivo: UsuarioCreado;
 let ajeno: UsuarioCreado;
 
 async function como(u: UsuarioCreado): Promise<SupabaseClient> {
-  const c = await iniciarSesion(u.correo, u.contrasena);
+  // Las acciones de la app exigen el segundo factor (aal2) desde el Sprint 2b, E13.
+  const c = await iniciarSesionConFactor(u.correo, u.contrasena, admin);
   actual.cliente = c;
   return c;
 }
