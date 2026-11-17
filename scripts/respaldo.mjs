@@ -11,7 +11,10 @@
 //
 // Solo usa los contenedores locales de Supabase (supabase_db_<project_id> y
 // supabase_storage_<project_id>) con docker; no lee llaves ni el entorno de la
-// app, y no imprime secretos. El destino debe estar fuera del repositorio. Si
+// app, y no imprime secretos. El manifiesto guarda además una huella md5 por
+// tabla de la app, de las cuentas y de los objetos del almacenamiento, tomada
+// antes y después del volcado (si cambian en medio, el respaldo falla): con ella
+// npm run respaldo:probar compara lo restaurado sin depender de la base actual. El destino debe estar fuera del repositorio. Si
 // algo falla a medias, la carpeta queda como "<nombre>.incompleto" y no se
 // borra nada.
 
@@ -24,6 +27,34 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 export const DESTINO_POR_OMISION = "D:\\respaldos\\crediflexi";
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const NOTA = "Respaldo local SIN CIFRAR: solo para datos sintéticos. El de producción debe ir cifrado (lista previa a datos reales del README).";
+
+/**
+ * Una línea "nombre huella" por tabla de public, más auth.users (con la
+ * contraseña cifrada) y storage.objects. Es la misma consulta en la base de
+ * desarrollo y en la restaurada (npm run respaldo:probar).
+ */
+export const CONSULTA_HUELLAS = `select n || ' ' || h from (
+  select 'public.' || c.relname as n,
+    (xpath('/row/h/text()', query_to_xml(format('select md5(coalesce(string_agg(t::text, %L order by t::text), %L)) as h from public.%I t', chr(10), '', c.relname), false, true, '')))[1]::text as h
+  from pg_class c join pg_namespace s on s.oid = c.relnamespace
+  where s.nspname = 'public' and c.relkind = 'r'
+  union all
+  select 'auth.users', md5(coalesce(string_agg(id::text || coalesce(email, '') || coalesce(encrypted_password, ''), ',' order by id), '')) from auth.users
+  union all
+  select 'storage.objects', md5(coalesce(string_agg(bucket_id || name || coalesce(version, '') || coalesce(metadata::text, ''), ',' order by bucket_id, name), '')) from storage.objects
+) x order by 1;`;
+
+/** "nombre huella" por línea -> { nombre: huella }. */
+export function leerHuellas(texto) {
+  const huellas = {};
+  for (const linea of texto.split(/\r?\n/)) {
+    const l = linea.trim();
+    if (l === "") continue;
+    const espacio = l.indexOf(" ");
+    huellas[l.slice(0, espacio)] = l.slice(espacio + 1);
+  }
+  return huellas;
+}
 
 export function parsearArgumentos(argv, entorno) {
   let destino = entorno.RESPALDO_DIR || DESTINO_POR_OMISION;
@@ -78,8 +109,9 @@ export function leerProjectId(toml) {
   return m[1];
 }
 
-export function armarManifiesto({ creado, commit, proyecto, postgres, archivos }) {
+export function armarManifiesto({ creado, commit, proyecto, postgres, huellasTablas, archivos }) {
   const ordenados = [...archivos].sort((a, b) => a.ruta.localeCompare(b.ruta));
+  const huellas = Object.fromEntries(Object.keys(huellasTablas).sort().map((k) => [k, huellasTablas[k]]));
   return {
     creado,
     commit,
@@ -88,6 +120,7 @@ export function armarManifiesto({ creado, commit, proyecto, postgres, archivos }
     cifrado: false,
     nota: NOTA,
     totalBytes: ordenados.reduce((s, a) => s + a.bytes, 0),
+    huellasTablas: huellas,
     archivos: ordenados,
   };
 }
@@ -98,6 +131,12 @@ function docker(args) {
   const r = spawnSync("docker", args, { encoding: "utf8" });
   if (r.error) throw new Error("No se encontró docker. Abre Docker Desktop y vuelve a intentar.");
   return r;
+}
+
+function huellasDe(contenedor) {
+  const r = docker(["exec", contenedor, "psql", "-U", "postgres", "-d", "postgres", "-t", "-A", "-v", "ON_ERROR_STOP=1", "-c", CONSULTA_HUELLAS]);
+  if (r.status !== 0) throw new Error(`No se pudieron calcular las huellas de las tablas: ${r.stderr.trim().slice(0, 300)}`);
+  return leerHuellas(r.stdout);
 }
 
 function exigirContenedor(nombre) {
@@ -155,8 +194,13 @@ async function principal() {
     if (existsSync(final) || existsSync(temporal)) throw new Error(`Ya existe ${final}. Espera un segundo y vuelve a intentar.`);
     mkdirSync(temporal, { recursive: true });
 
+    const huellasAntes = huellasDe(contenedorDb);
     console.log(`Volcando la base (${contenedorDb})…`);
     await volcarBase(contenedorDb, path.join(temporal, "base.dump"));
+    const huellasTablas = huellasDe(contenedorDb);
+    if (JSON.stringify(huellasAntes) !== JSON.stringify(huellasTablas)) {
+      throw new Error("La base cambió mientras se respaldaba (alguien guardó algo). Vuelve a correr npm run respaldo con la app sin uso.");
+    }
 
     console.log(`Copiando el almacenamiento (${contenedorStorage})…`);
     const cp = docker(["cp", `${contenedorStorage}:/mnt/.`, path.join(temporal, "almacenamiento")]);
@@ -170,7 +214,7 @@ async function principal() {
       archivos.push({ ruta: path.relative(temporal, f).split(path.sep).join("/"), bytes: statSync(f).size, sha256: await sha256(f) });
     }
     const creado = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Mexico_City", dateStyle: "short", timeStyle: "medium" }).format(ahora);
-    const manifiesto = armarManifiesto({ creado: `${creado} (Ciudad de México)`, commit: git, proyecto, postgres: `PostgreSQL ${postgres}`, archivos });
+    const manifiesto = armarManifiesto({ creado: `${creado} (Ciudad de México)`, commit: git, proyecto, postgres: `PostgreSQL ${postgres}`, huellasTablas, archivos });
     writeFileSync(path.join(temporal, "manifiesto.json"), `${JSON.stringify(manifiesto, null, 2)}\n`);
 
     renameSync(temporal, final);

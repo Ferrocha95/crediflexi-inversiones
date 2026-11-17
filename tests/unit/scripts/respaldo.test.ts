@@ -3,6 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   armarManifiesto,
+  CONSULTA_HUELLAS,
   DESTINO_POR_OMISION,
   leerProjectId,
   nombreCarpeta,
@@ -76,6 +77,7 @@ describe("respaldo: manifiesto", () => {
       commit: "f8078c8",
       proyecto: "crediflexi",
       postgres: "PostgreSQL 17.11",
+      huellasTablas: { "public.prospectos": "p1", "auth.users": "u1" },
       archivos: [
         { ruta: "base.dump", bytes: 10, sha256: "b".repeat(64) },
         { ruta: "almacenamiento/x.pdf", bytes: 3, sha256: "a".repeat(64) },
@@ -86,6 +88,14 @@ describe("respaldo: manifiesto", () => {
     expect(m.cifrado).toBe(false);
     expect(m.nota).toMatch(/sin cifrar/i);
     expect(m.nota).toMatch(/sintétic/);
+    expect(m.huellasTablas).toEqual({ "auth.users": "u1", "public.prospectos": "p1" });
+  });
+
+  it("la consulta de huellas cubre las tablas de public, las cuentas y los objetos del almacenamiento", () => {
+    expect(CONSULTA_HUELLAS).toMatch(/nspname\s*=\s*'public'/);
+    expect(CONSULTA_HUELLAS).toMatch(/from auth\.users/);
+    expect(CONSULTA_HUELLAS).toMatch(/from storage\.objects/);
+    expect(CONSULTA_HUELLAS).toMatch(/encrypted_password/);
   });
 
   it("package.json tiene npm run respaldo", () => {
