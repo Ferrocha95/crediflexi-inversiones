@@ -136,6 +136,7 @@ export const SEGUIMIENTOS_EJEMPLO: DatosSeguimientos = {
     { id: "s1", nombre: "Prospecto Ejemplo Uno", estatus: "INTERESADO", nota: "Llamar por la tarde para cerrar el plazo." },
     { id: "s2", nombre: "Prospecta Ejemplo Dos", estatus: "INTERMITENTE", nota: "Mandar mensaje por la mañana." },
   ],
+  vencidos: 1,
 };
 
 export const PROYECCION_SEMANA_EJEMPLO: DatosProyeccionSemana = {
@@ -155,8 +156,8 @@ export const PLAN_HOY_EJEMPLO: DatosPlanHoy = {
 export const ENVIO_EJEMPLO: DatosEnvioViernes = {
   fecha: "Viernes 9 de octubre",
   archivos: [
-    { nombre: "PIPELINE_OCTUBRE.xlsx", listo: true },
-    { nombre: "PLAN_Y_PROYECCION_SEMANAL_DEL_12_AL_16_DE_OCTUBRE_DEL_2026.xlsx", listo: false },
+    { nombre: "PIPELINE_OCTUBRE.xlsx", estado: "listo" },
+    { nombre: "PLAN_Y_PROYECCION_SEMANAL_DEL_12_AL_16_DE_OCTUBRE_DEL_2026.xlsx", estado: "pendiente" },
   ],
 };
 

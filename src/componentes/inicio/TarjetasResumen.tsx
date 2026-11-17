@@ -1,4 +1,5 @@
-import { CalendarClock, CalendarDays, Circle, CircleCheck, FileClock, Hourglass, Kanban, Send, Target, TrendingUp, Wallet } from "lucide-react";
+import { CalendarClock, CalendarDays, Circle, CircleCheck, FileClock, Hourglass, Kanban, Send, Target, TrendingUp, TriangleAlert, Wallet } from "lucide-react";
+import Link from "next/link";
 import { Esqueleto } from "../ui/Esqueleto";
 import { ESTATUS_PIPELINE, FONDO_ESTATUS, InsigniaEstatus, type EstatusPipeline } from "../ui/InsigniaEstatus";
 import { NumeroAnimado } from "../ui/NumeroAnimado";
@@ -108,12 +109,22 @@ export function TarjetaPipelineEstatus({ datos }: { readonly datos?: DatosPipeli
 
 export interface DatosSeguimientos {
   readonly filas: readonly { readonly id: string; readonly nombre: string; readonly estatus: EstatusPipeline; readonly nota: string }[];
+  /** Seguimientos propios vencidos (INTERESADO o INTERMITENTE), ya contados. */
+  readonly vencidos: number;
+}
+
+/** "Seguimientos de hoy (N) · M vencidos"; sin la parte de vencidos si M = 0. Sin datos, solo el nombre. */
+function tituloSeguimientos(datos: DatosSeguimientos | undefined): string {
+  if (datos === undefined) return "Seguimientos de hoy";
+  const base = `Seguimientos de hoy (${datos.filas.length})`;
+  if (datos.vencidos === 0) return base;
+  return `${base} · ${datos.vencidos} ${datos.vencidos === 1 ? "vencido" : "vencidos"}`;
 }
 
 export function TarjetaSeguimientos({ datos }: { readonly datos?: DatosSeguimientos }) {
   return (
     <TarjetaResumen
-      titulo="Seguimientos de hoy"
+      titulo={tituloSeguimientos(datos)}
       Icono={CalendarClock}
       modulo="Se activa con el módulo de Pipeline."
       proximamente={datos === undefined}
@@ -210,10 +221,19 @@ export function TarjetaPlanHoy({ datos }: { readonly datos?: DatosPlanHoy }) {
 
 // Envío del viernes ----------------------------------------------------------
 
+/**
+ * Estado de cada archivo, con el mismo significado que en /pipeline/envio: el
+ * pipeline solo está "listo" o "con_avisos"; "pendiente" es un módulo sin
+ * construir (plan y proyección).
+ */
+export type EstadoArchivoEnvio = "listo" | "con_avisos" | "pendiente";
+
+const ESTADO_ENVIO: Record<EstadoArchivoEnvio, string> = { listo: "Listo", con_avisos: "Con avisos", pendiente: "Pendiente" };
+
 export interface DatosEnvioViernes {
   /** Por ejemplo "Viernes 9 de octubre". */
   readonly fecha: string;
-  readonly archivos: readonly { readonly nombre: string; readonly listo: boolean }[];
+  readonly archivos: readonly { readonly nombre: string; readonly estado: EstadoArchivoEnvio }[];
 }
 
 export function TarjetaEnvioViernes({ datos }: { readonly datos?: DatosEnvioViernes }) {
@@ -231,18 +251,26 @@ export function TarjetaEnvioViernes({ datos }: { readonly datos?: DatosEnvioVier
           <ul className="flex flex-col gap-2">
             {datos.archivos.map((a) => (
               <li key={a.nombre} className="flex items-start gap-2.5">
-                {a.listo ? (
+                {a.estado === "listo" ? (
                   <CircleCheck aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-verde-texto" />
+                ) : a.estado === "con_avisos" ? (
+                  <TriangleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-amarillo" />
                 ) : (
                   <Circle aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-hielo-tenue" />
                 )}
                 <span className="min-w-0 break-all">
                   {a.nombre}
-                  <span className="block text-sm text-hielo">{a.listo ? "Listo" : "Pendiente"}</span>
+                  <span className="block text-sm text-hielo">{ESTADO_ENVIO[a.estado]}</span>
                 </span>
               </li>
             ))}
           </ul>
+          <Link
+            href="/pipeline/envio"
+            className="inline-flex min-h-11 w-fit items-center font-semibold text-hielo underline underline-offset-4 hover:text-blanco"
+          >
+            Revisar y descargar
+          </Link>
         </div>
       )}
     </TarjetaResumen>

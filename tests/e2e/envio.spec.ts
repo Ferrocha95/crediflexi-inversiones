@@ -27,6 +27,8 @@ async function entrarComo(page: Page, nombre: string, rol = "EJECUTIVO"): Promis
 
 test.describe("Envío del viernes", () => {
   test("ejecutivo con avisos: llega desde el pipeline, ve la revisión y descarga su Excel", async ({ page }) => {
+    // Sesión, axe y descarga: con la suite completa en paralelo pasó de 30 s (llegó a la descarga en 24 s). Ver (zzz).
+    test.setTimeout(60_000);
     await page.setViewportSize({ width: 1280, height: 900 });
     const u = await entrarComo(page, "Ejecutiva E2E Envío");
     await crearProspectoE2E({ ejecutivoId: u.usuarioId, nombre: "Prospecto Sintético Envío Viejo", contacto: "5500000701", estatus: "INTERESADO", seguimiento: "2025-01-15" });

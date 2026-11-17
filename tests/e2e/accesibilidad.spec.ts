@@ -274,12 +274,18 @@ test("máximo 4 capas con desenfoque por pantalla", async ({ page }) => {
 });
 
 test.describe("inicio", () => {
-  test("nueve tarjetas en Próximamente, sin cifras, y los accesos a cotizador y nuevo prospecto funcionan", async ({ page }) => {
+  test("seis tarjetas en Próximamente, tres con datos reales, sin cifras de dinero, y los accesos a cotizador y nuevo prospecto funcionan", async ({ page }) => {
     await page.goto("/");
     const resumen = page.getByRole("region", { name: "Resumen" });
     const tarjetas = resumen.getByRole("region");
     await expect(tarjetas).toHaveCount(9);
-    for (const t of await tarjetas.all()) await expect(t).toContainText("Próximamente");
+    const reales = ["Pipeline por estatus", "Seguimientos de hoy", "Envío del viernes"];
+    for (const t of await tarjetas.all()) {
+      const titulo = (await t.getByRole("heading").textContent()) ?? "";
+      // "Seguimientos de hoy" lleva el conteo en el título: "Seguimientos de hoy (0)".
+      if (reales.some((r) => titulo.startsWith(r))) await expect(t, titulo).not.toContainText("Próximamente");
+      else await expect(t, titulo).toContainText("Próximamente");
+    }
     await expect(resumen).not.toContainText("$");
     await page.getByRole("link", { name: /Nueva cotización/ }).click();
     await expect(page).toHaveURL(/\/cotizador$/);

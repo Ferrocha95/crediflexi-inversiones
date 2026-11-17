@@ -1,6 +1,8 @@
 import { Calculator, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { connection } from "next/server";
+import { fechaIsoEnMexico } from "../../aplicacion/fecha";
+import { resumenInicio, type ResumenInicio } from "../../aplicacion/inicio/resumen";
 import { fechaDeHoy, horaEnMexico, saludoPara } from "../../componentes/inicio/saludo";
 import {
   TarjetaCarteraTotal,
@@ -13,23 +15,44 @@ import {
   TarjetaSeguimientos,
   TarjetaVencimientos,
 } from "../../componentes/inicio/TarjetasResumen";
+import { Aviso } from "../../componentes/ui/Aviso";
 import { LineaFlecha } from "../../componentes/ui/LineaFlecha";
+import { leerParametrosPipeline } from "../../servidor/parametros";
+import { listarProspectos, MENSAJE_ERROR_LECTURA_PIPELINE } from "../../servidor/pipeline/consultas";
 import { exigirUsuario } from "../../servidor/sesion";
+import { crearClienteServidor } from "../../servidor/supabase/servidor";
 
 const ACCESO =
   "flex min-h-24 items-center gap-4 rounded-2xl p-5 text-left";
 
 /**
- * Inicio. Las tarjetas de resumen siguen en "Próximamente" (se conectan en
- * la etapa E) y NO reciben datos: aquí no se muestra ninguna cifra ni
- * persona inventada. Los datos de ejemplo viven solo en /diseno.
+ * Inicio. Tres tarjetas tienen datos reales (Sprint 2b, etapa E): pipeline por
+ * estatus, seguimientos de hoy y envío del viernes, leídos con la sesión del
+ * usuario (RLS) y armados por resumenInicio. Las otras seis siguen en
+ * "Próximamente" y NO reciben datos. Los datos de ejemplo viven solo en /diseno.
  */
+
+/** Lee los activos visibles y los parámetros del pipeline; si algo falla, devuelve el mensaje para mostrarlo. */
+async function leerResumen(usuarioId: string, ahora: Date): Promise<{ resumen: ResumenInicio } | { error: string }> {
+  const parametros = await leerParametrosPipeline();
+  if (!parametros.ok) return { error: parametros.error.mensaje };
+  try {
+    const activos = await listarProspectos(await crearClienteServidor(), { archivados: false });
+    return {
+      resumen: resumenInicio({ activos, usuarioId, hoy: fechaIsoEnMexico(ahora), diasAvisoSeguimiento: parametros.valor.diasAvisoSeguimiento }),
+    };
+  } catch {
+    return { error: MENSAJE_ERROR_LECTURA_PIPELINE };
+  }
+}
 export default async function Home() {
   // Cada página revisa al usuario: el layout no se vuelve a ejecutar al navegar.
-  await exigirUsuario();
+  const usuario = await exigirUsuario();
   // El saludo y la fecha dependen de la hora: sin esto se fijarían al compilar.
   await connection();
   const ahora = new Date();
+  const lectura = await leerResumen(usuario.id, ahora);
+  const resumen = "resumen" in lectura ? lectura.resumen : null;
 
   return (
     <div className="flex w-full max-w-7xl flex-col gap-10 px-4 py-8 sm:px-8">
@@ -69,13 +92,18 @@ export default async function Home() {
         <h2 id="titulo-resumen" className="text-2xl font-bold">
           Resumen
         </h2>
+        {"error" in lectura && (
+          <Aviso role="alert" tono="error" titulo="No se pudo leer el resumen">
+            {lectura.error}
+          </Aviso>
+        )}
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           <TarjetaMeta />
-          <TarjetaPipelineEstatus />
-          <TarjetaSeguimientos />
+          <TarjetaPipelineEstatus datos={resumen === null ? undefined : { conteos: resumen.conteos }} />
+          <TarjetaSeguimientos datos={resumen?.seguimientos} />
           <TarjetaProyeccionSemana />
           <TarjetaPlanHoy />
-          <TarjetaEnvioViernes />
+          <TarjetaEnvioViernes datos={resumen?.envio} />
           <TarjetaCarteraTotal />
           <TarjetaVencimientos />
           <TarjetaDocumentosPorVencer />
