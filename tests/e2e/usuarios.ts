@@ -364,6 +364,11 @@ export async function borrarTodoE2E(): Promise<void> {
     }
     const filas = await admin().from("usuarios").delete().in("auth_id", ids);
     if (filas.error) falla("borrar los usuarios E2E", filas.error.message);
+    // La bitácora de cuentas no tiene llave foránea: se borra aparte.
+    if (idsUsuarios.length > 0) {
+      const b = await admin().from("bitacora_cuentas").delete().in("usuario_id", idsUsuarios);
+      if (b.error) falla("borrar la bitácora E2E", b.error.message);
+    }
     for (const id of ids) {
       const { error } = await admin().auth.admin.deleteUser(id);
       if (error) falla("borrar una cuenta E2E", error.message);

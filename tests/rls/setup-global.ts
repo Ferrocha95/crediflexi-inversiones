@@ -142,6 +142,12 @@ async function limpiar(admin: SupabaseClient): Promise<void> {
     const borrar = await admin.from("usuarios").delete().in(columna, ids);
     if (borrar.error) falla("borrar los usuarios de prueba", borrar.error.message);
   }
+  // La bitácora de cuentas no tiene llave foránea (no se borra con la cuenta):
+  // los renglones de los usuarios de prueba se borran aparte.
+  if (idsUsuariosDePrueba.size > 0) {
+    const { error } = await admin.from("bitacora_cuentas").delete().in("usuario_id", [...idsUsuariosDePrueba]);
+    if (error) falla("borrar la bitácora de prueba", error.message);
+  }
 
   if (idsSucursales.length > 0) {
     const { error } = await admin.from("sucursales").delete().in("id", idsSucursales);

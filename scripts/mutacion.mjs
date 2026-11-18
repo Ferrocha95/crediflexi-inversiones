@@ -44,6 +44,18 @@ alter policy ${POLITICA_USUARIOS} on public.usuarios
 
 const definicion = (firma) => `pg_get_functiondef('${firma}'::regprocedure)`;
 
+// Vuelve a crear la función con un fragmento de su cuerpo cambiado (el texto
+// debe aparecer tal cual en la migración).
+const reemplazarEnFuncion = (firma, de, a) => `
+do $mutacion$
+begin
+  execute replace(${definicion(firma)}, $de$${de}$de$, $a$${a}$a$);
+end;
+$mutacion$;`;
+
+// Nombre, entre comillas, de la política restrictiva de aal2 de una tabla.
+const politicaAal2 = (prefijo) => `"${prefijo}: exigir segundo factor (aal2)"`;
+
 const PROSPECTOS_LEER = '"prospectos: leer según rol y cadena de mando"';
 const PROSPECTOS_CREAR = '"prospectos: crear los propios"';
 const PROSPECTOS_EDITAR = '"prospectos: editar los propios"';
@@ -378,6 +390,92 @@ $$;`,
     ],
     comprobar: `select ${COLUMNAS_LLAVE_CARPETA} = array['carpeta_id', 'organizacion_id'] as ok`,
   },
+  // Segundo factor (migración mfa_aal2, E14). No estaban en la corrida de E14.
+  {
+    id: "25",
+    nombre: "25. prospectos sin la política restrictiva de aal2",
+    sql: `drop policy ${politicaAal2("prospectos")} on public.prospectos`,
+    comprobar: `select not exists (select 1 ${politicaDeProspectos("prospectos: exigir segundo factor (aal2)")}) as ok`,
+  },
+  {
+    id: "26",
+    nombre: "26. storage.objects sin la política restrictiva de aal2",
+    sql: `drop policy ${politicaAal2("almacenamiento")} on storage.objects`,
+    comprobar: `select not exists (select 1 ${politicaDelBucket("almacenamiento: exigir segundo factor (aal2)")}) as ok`,
+  },
+  // Cuentas y Red de externos (migración cuentas_red, R3 del plan paso 71).
+  {
+    id: "27",
+    nombre: "27. validar_cadena_de_mando sin security definer",
+    sql: `alter function public.validar_cadena_de_mando() security invoker`,
+    comprobar: `select not prosecdef as ok from pg_proc where oid = 'public.validar_cadena_de_mando()'::regprocedure`,
+  },
+  {
+    id: "28",
+    nombre: "28. Sin el índice único de autorizaciones por solicitud y persona",
+    sql: `drop index public.autorizaciones_alta_director_persona_unica`,
+    comprobar: `select to_regclass('public.autorizaciones_alta_director_persona_unica') is null as ok`,
+  },
+  {
+    id: "29",
+    nombre: "29. Un Gerente o un Director puede pasar a externo",
+    sql: reemplazarEnFuncion("privado.validar_cambio_de_rol()", "old.rol not in ('EJECUTIVO', 'EXTERNO')", "false"),
+    comprobar: `select position('not in (''EJECUTIVO''' in ${definicion("privado.validar_cambio_de_rol()")}) = 0 as ok`,
+  },
+  {
+    id: "30",
+    nombre: "30. Un externo puede volver a interno",
+    sql: reemplazarEnFuncion("privado.validar_cambio_de_rol()", "old.rol = 'EXTERNO' and new.rol <> 'EXTERNO'", "false"),
+    comprobar: `select position('old.rol = ''EXTERNO''' in ${definicion("privado.validar_cambio_de_rol()")}) = 0 as ok`,
+  },
+  {
+    id: "31",
+    nombre: "31. Un externo puede ser jefe de un interno",
+    sql: reemplazarEnFuncion("privado.validar_red_externos()", "and u.rol <> 'EXTERNO'", "and false"),
+    comprobar: `select position('u.rol <> ''EXTERNO''' in ${definicion("privado.validar_red_externos()")}) = 0 as ok`,
+  },
+  {
+    id: "32",
+    nombre: "32. La red de externos sin el límite de un solo nivel",
+    sql: reemplazarEnFuncion("privado.validar_red_externos()", "and k.rol = 'EXTERNO'", "and false"),
+    comprobar: `select position('k.rol = ''EXTERNO''' in ${definicion("privado.validar_red_externos()")}) = 0 as ok`,
+  },
+  {
+    id: "33",
+    nombre: "33. Sin el trigger del historial de usuarios",
+    sql: `drop trigger usuarios_historial on public.usuarios`,
+    comprobar: `select not exists (select 1 from pg_trigger where tgname = 'usuarios_historial') as ok`,
+  },
+  {
+    id: "34",
+    nombre: "34. Historial sin el chequeo de periodos encimados",
+    sql: reemplazarEnFuncion("privado.proteger_historial()", "where h.usuario_id = new.usuario_id", "where false and h.usuario_id = new.usuario_id"),
+    comprobar: `select position('where false and' in ${definicion("privado.proteger_historial()")}) > 0 as ok`,
+  },
+  {
+    id: "35",
+    nombre: "35. Bitácora editable (sin el trigger que lo impide)",
+    sql: `drop trigger bitacora_cuentas_impedir_editar on public.bitacora_cuentas`,
+    comprobar: `select not exists (select 1 from pg_trigger where tgname = 'bitacora_cuentas_impedir_editar') as ok`,
+  },
+  {
+    id: "36",
+    nombre: "36. authenticated lee la bitácora",
+    sql: `grant select on public.bitacora_cuentas to authenticated`,
+    comprobar: `select has_table_privilege('authenticated', 'public.bitacora_cuentas', 'SELECT') as ok`,
+  },
+  {
+    id: "37",
+    nombre: "37. usuarios_historial sin la política restrictiva de aal2",
+    sql: `drop policy ${politicaAal2("usuarios_historial")} on public.usuarios_historial`,
+    comprobar: `select not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'usuarios_historial') as ok`,
+  },
+  {
+    id: "38",
+    nombre: "38. La firma de Sistemas sin exigir la bandera",
+    sql: reemplazarEnFuncion("privado.validar_autorizacion_alta_director()", "u.sistemas and u.activo", "true"),
+    comprobar: `select position('u.sistemas' in ${definicion("privado.validar_autorizacion_alta_director()")}) = 0 as ok`,
+  },
 ];
 
 // Estado normal esperado después de db:reset.
@@ -395,7 +493,7 @@ const COMPROBACIONES_FINALES = [
                      = array['INSERT', 'SELECT', 'UPDATE']
                  and bool_and(roles = '{authenticated}') filter (where tablename = 'biblioteca_carpetas')
                  and bool_and(permissive = 'PERMISSIVE') as ok
-          from pg_policies where schemaname = 'public'`,
+          from pg_policies where schemaname = 'public' and permissive = 'PERMISSIVE'`,
   },
   {
     nombre: "authenticated solo tiene SELECT y anon nada en las tres tablas de organización",
@@ -474,24 +572,69 @@ const COMPROBACIONES_FINALES = [
                       from pg_index where indexrelid = 'public.biblioteca_carpetas_nombre_unico_activas'::regclass) as ok`,
   },
   {
-    nombre: "bucket biblioteca privado, 26,214,400 bytes y 12 tipos; storage.objects solo con 2 políticas (leer y subir)",
+    nombre: "bucket biblioteca privado, 26,214,400 bytes y 12 tipos; storage.objects solo con 2 políticas permisivas (leer y subir)",
     sql: `select (select count(*) = 1 from storage.buckets
                   where id = 'biblioteca' and not public and file_size_limit = 26214400
                     and cardinality(allowed_mime_types) = 12
                     and not ('text/html' = any (allowed_mime_types))
                     and not ('image/svg+xml' = any (allowed_mime_types)))
                  and (select array_agg(policyname::text || ':' || cmd::text order by policyname::text)
-                      from pg_policies where schemaname = 'storage' and tablename = 'objects')
+                      from pg_policies where schemaname = 'storage' and tablename = 'objects' and permissive = 'PERMISSIVE')
                      = array['biblioteca: leer objetos de mi organización:SELECT',
                              'biblioteca: subir objetos Director y Gerente:INSERT']
-                 and (select bool_and(permissive = 'PERMISSIVE' and roles = '{authenticated}')
+                 and (select bool_and(roles = '{authenticated}')
                       from pg_policies where schemaname = 'storage' and tablename = 'objects') as ok`,
   },
   {
-    nombre: "las siete funciones de privado",
+    nombre: "11 políticas restrictivas de aal2, una por tabla con RLS en public (10) y en storage.objects, iguales a las de mfa_aal2",
+    sql: `select count(*) = 11
+                 and count(distinct schemaname || '.' || tablename) = 11
+                 and bool_and(roles = '{authenticated}' and cmd = 'ALL' and with_check is null
+                              and (policyname = tablename || ': exigir segundo factor (aal2)'
+                                   or policyname = 'almacenamiento: exigir segundo factor (aal2)'))
+                 and bool_and(replace(qual, ' ', '') = $q$((SELECT(auth.jwt()->>'aal'::text))='aal2'::text)$q$)
+                 and (select count(*) = 10 from pg_class c join pg_namespace n on n.oid = c.relnamespace
+                      where n.nspname = 'public' and c.relkind = 'r' and c.relrowsecurity) as ok
+          from pg_policies where permissive = 'RESTRICTIVE'`,
+  },
+  {
+    nombre: "tablas de cuentas (historial, bitácora, solicitudes y autorizaciones de Director): RLS, sin políticas permisivas y sin permisos para anon ni authenticated",
+    sql: `select bool_and(c.relrowsecurity
+                          and not has_table_privilege('anon', c.oid, 'select,insert,update,delete')
+                          and not has_table_privilege('authenticated', c.oid, 'select,insert,update,delete')
+                          and not exists (select 1 from pg_policies p where p.schemaname = 'public'
+                                          and p.tablename = c.relname and p.permissive = 'PERMISSIVE'))
+                 and count(*) = 4 as ok
+          from pg_class c
+          where c.oid in ('public.usuarios_historial'::regclass, 'public.bitacora_cuentas'::regclass,
+                          'public.solicitudes_alta_director'::regclass, 'public.autorizaciones_alta_director'::regclass)`,
+  },
+  {
+    nombre: "funciones de cuentas: validar_cadena_de_mando y las de trigger de privado son security definer, con search_path vacío y sin ejecución para anon ni authenticated; el índice único de autorizaciones existe; las reglas son las originales",
+    sql: `select bool_and(p.prosecdef and p.proconfig = array['search_path=""']
+                          and not has_function_privilege('anon', p.oid, 'EXECUTE')
+                          and not has_function_privilege('authenticated', p.oid, 'EXECUTE'))
+                 and count(*) = 10
+                 and to_regclass('public.autorizaciones_alta_director_persona_unica') is not null
+                 and position('not in (''EJECUTIVO'', ''EXTERNO'')' in ${definicion("privado.validar_cambio_de_rol()")}) > 0
+                 and position('old.rol = ''EXTERNO'' and new.rol <> ''EXTERNO''' in ${definicion("privado.validar_cambio_de_rol()")}) > 0
+                 and position('and u.rol <> ''EXTERNO''' in ${definicion("privado.validar_red_externos()")}) > 0
+                 and position('and k.rol = ''EXTERNO''' in ${definicion("privado.validar_red_externos()")}) > 0
+                 and position('where h.usuario_id = new.usuario_id' in ${definicion("privado.proteger_historial()")}) > 0
+                 and position('u.sistemas and u.activo' in ${definicion("privado.validar_autorizacion_alta_director()")}) > 0
+                 and exists (select 1 from pg_trigger where tgname = 'bitacora_cuentas_impedir_editar') as ok
+          from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+          where p.oid = 'public.validar_cadena_de_mando()'::regprocedure
+             or (n.nspname = 'privado' and p.prorettype = 'trigger'::regtype)`,
+  },
+  {
+    nombre: "las diecisiete funciones de privado",
     sql: `select array_agg(p.proname::text order by p.proname)
-                 = array['organizacion_actual_id', 'parece_dato_sensible', 'subordinados', 'sucursal_visible',
-                         'usuario_actual', 'usuario_actual_id', 'usuarios_de_mi_organizacion'] as ok
+                 = array['actor_actual', 'bitacora_autorizaciones_alta_director', 'bitacora_solicitudes_alta_director',
+                         'bitacora_usuarios', 'historial_usuarios', 'impedir_editar_bitacora',
+                         'organizacion_actual_id', 'parece_dato_sensible', 'proteger_historial', 'subordinados',
+                         'sucursal_visible', 'usuario_actual', 'usuario_actual_id', 'usuarios_de_mi_organizacion',
+                         'validar_autorizacion_alta_director', 'validar_cambio_de_rol', 'validar_red_externos'] as ok
           from pg_proc p join pg_namespace n on n.oid = p.pronamespace
           where n.nspname = 'privado'`,
   },
@@ -560,8 +703,12 @@ const COMPROBACIONES_FINALES = [
                    'prospectos_impedir_reasignar',
                    'sucursales_fijar_actualizado_en',
                    'sucursales_impedir_cambio_organizacion',
+                   'usuarios_bitacora',
                    'usuarios_fijar_actualizado_en',
-                   'usuarios_validar_cadena_de_mando'] as ok
+                   'usuarios_historial',
+                   'usuarios_validar_cadena_de_mando',
+                   'usuarios_validar_cambio_de_rol',
+                   'usuarios_validar_red_externos'] as ok
           from pg_trigger
           where not tgisinternal
             and tgrelid in ('public.organizaciones'::regclass, 'public.sucursales'::regclass,

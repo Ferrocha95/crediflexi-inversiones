@@ -163,6 +163,10 @@ export class Registro {
       anotarError("soltar jefes", soltar.error);
       const borrar = await this.admin.from("usuarios").delete().in("id", this.usuarios);
       anotarError("borrar usuarios", borrar.error);
+      // La bitácora no tiene llave foránea (no se borra con la cuenta): los
+      // renglones de los usuarios de prueba se borran aparte.
+      const bitacora = await this.admin.from("bitacora_cuentas").delete().in("usuario_id", this.usuarios);
+      anotarError("borrar la bitácora", bitacora.error);
     }
     if (this.sucursales.length > 0) {
       const { error } = await this.admin.from("sucursales").delete().in("id", this.sucursales);

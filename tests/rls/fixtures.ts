@@ -19,7 +19,7 @@ export type ClaveUsuario =
   | "D2"
   | "E4";
 
-export type Rol = "DIRECTOR_REGIONAL" | "GERENTE" | "EJECUTIVO";
+export type Rol = "DIRECTOR_REGIONAL" | "GERENTE" | "EJECUTIVO" | "EXTERNO";
 
 export interface FixtureOrganizacion {
   clave: ClaveOrganizacion;
