@@ -62,13 +62,29 @@ export async function iniciarSesionConFactor(correo: string, contrasena: string,
     secreto = alta.data.totp.secret;
     secretos.set(correo, secreto);
   }
-  const verificacion = await cliente.auth.mfa.challengeAndVerify({ factorId, code: codigoTotp(secreto) });
-  if (verificacion.error) throw new Error(`No se pudo verificar el segundo factor de ${correo}: ${verificacion.error.message}`);
+  await verificarFactor(cliente, correo, factorId, secreto);
   return cliente;
 }
 
-// Inicia sesión como el usuario sintético base indicado (E1, G1, D1, ...).
+// Escribe el código TOTP del factor dado: la sesión del cliente sube a aal2.
+async function verificarFactor(cliente: SupabaseClient, correo: string, factorId: string, secreto: string): Promise<void> {
+  const verificacion = await cliente.auth.mfa.challengeAndVerify({ factorId, code: codigoTotp(secreto) });
+  if (verificacion.error) throw new Error(`No se pudo verificar el segundo factor de ${correo}: ${verificacion.error.message}`);
+}
+
+// Inicia sesión como el usuario sintético base indicado (E1, G1, D1, ...) y
+// completa el segundo factor que le registró setup-global.ts: la sesión queda
+// en aal2, como exige la base desde la migración mfa_aal2.
 export async function comoUsuario(clave: ClaveUsuario): Promise<SupabaseClient> {
-  const { contrasena } = inject("rls");
-  return iniciarSesion(correoDe(clave), contrasena);
+  const { contrasena, factores } = inject("rls");
+  const correo = correoDe(clave);
+  const cliente = await iniciarSesion(correo, contrasena);
+  await verificarFactor(cliente, correo, factores[clave].id, factores[clave].secreto);
+  return cliente;
+}
+
+// Como comoUsuario, pero sin el segundo factor: sesión aal1 (solo contraseña).
+// Para comprobar que la base no deja leer ni escribir sin aal2.
+export async function comoUsuarioSinFactor(clave: ClaveUsuario): Promise<SupabaseClient> {
+  return iniciarSesion(correoDe(clave), inject("rls").contrasena);
 }

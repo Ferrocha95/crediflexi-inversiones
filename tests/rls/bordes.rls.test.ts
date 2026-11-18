@@ -9,7 +9,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Registro, comoAdmin, type UsuarioCreado } from "./admin";
 import { clavesDe, ordenadas } from "./ayudas";
-import { iniciarSesion } from "./clientes";
+import { iniciarSesionConFactor } from "./clientes";
 
 const admin = comoAdmin();
 let reg: Registro;
@@ -23,7 +23,7 @@ afterEach(async () => {
 });
 
 function sesion(u: UsuarioCreado): Promise<SupabaseClient> {
-  return iniciarSesion(u.correo, u.contrasena);
+  return iniciarSesionConFactor(u.correo, u.contrasena, admin);
 }
 
 // Lee la tabla con la sesión dada y devuelve las claves visibles, ordenadas.

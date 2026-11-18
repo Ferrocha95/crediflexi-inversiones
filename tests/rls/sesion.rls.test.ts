@@ -6,7 +6,7 @@
 
 import { afterEach, describe, expect, it } from "vitest";
 import { Registro, comoAdmin } from "./admin";
-import { iniciarSesion } from "./clientes";
+import { iniciarSesionConFactor } from "./clientes";
 
 const admin = comoAdmin();
 const reg = new Registro(admin);
@@ -21,7 +21,7 @@ describe("RLS sesión: desactivar a un usuario", () => {
     const sucursalId = await reg.crearSucursal(organizacionId, "Sesion");
     const u = await reg.crearUsuario({ sucursalId });
 
-    const cliente = await iniciarSesion(u.correo, u.contrasena);
+    const cliente = await iniciarSesionConFactor(u.correo, u.contrasena, admin);
 
     const antes = await cliente.from("usuarios").select("id");
     expect(antes.error).toBeNull();

@@ -8,13 +8,15 @@
 //    vuelve a limpiar y verifica que no quedó nada.
 //
 // La llave secreta nunca se pasa a las pruebas por provide/inject: a ellas
-// solo llegan la URL, la llave publicable, la contraseña sintética, los ids y
-// la foto. Las pruebas que necesitan administrador la leen con admin.ts.
+// solo llegan la URL, la llave publicable, la contraseña sintética, el factor
+// TOTP de cada usuario base (id y clave, sintéticos como la contraseña), los
+// ids y la foto. Las pruebas que necesitan administrador la leen con admin.ts.
 
 import { isDeepStrictEqual } from "node:util";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { generarContrasena } from "../../scripts/contrasena.mjs";
 import type { TestProject } from "vitest/node";
+import { codigoTotp } from "../totp";
 import { OPCIONES_CLIENTE, leerEntornoLocal } from "./entorno";
 import {
   DOMINIO_PRUEBAS,
@@ -31,10 +33,16 @@ import {
 } from "./fixtures";
 import { tomarFotoBase, type FotoBase, type IdsDatos } from "./foto";
 
+export interface FactorPrueba {
+  id: string;
+  secreto: string;
+}
+
 export interface DatosRls extends IdsDatos {
   url: string;
   llavePublicable: string;
   contrasena: string;
+  factores: Record<ClaveUsuario, FactorPrueba>;
   fotoBase: FotoBase;
 }
 
@@ -285,6 +293,32 @@ async function crearDatos(
   return { idsOrganizaciones, idsSucursales, idsUsuarios, idsProspectos };
 }
 
+// Registra y verifica un factor TOTP para cada usuario base, con su propia
+// sesión (Auth no deja registrar factores con la llave de servicio). Las
+// cuentas de prueba también llevan MFA, sin excepción por dominio; la base
+// exige aal2 desde la migración mfa_aal2.
+async function registrarFactores(
+  url: string,
+  llavePublicable: string,
+  contrasena: string,
+): Promise<Record<ClaveUsuario, FactorPrueba>> {
+  const factores = {} as Record<ClaveUsuario, FactorPrueba>;
+  for (const u of USUARIOS) {
+    const correo = correoDe(u.clave);
+    const cliente = createClient(url, llavePublicable, OPCIONES_CLIENTE);
+    const sesion = await cliente.auth.signInWithPassword({ email: correo, password: contrasena });
+    if (sesion.error) falla(`iniciar sesión como ${u.clave}`, sesion.error.message);
+    const alta = await cliente.auth.mfa.enroll({ factorType: "totp", friendlyName: "App de autenticación" });
+    if (alta.error) falla(`registrar el segundo factor de ${u.clave}`, alta.error.message);
+    const factor = { id: alta.data.id, secreto: alta.data.totp.secret };
+    const verificacion = await cliente.auth.mfa.challengeAndVerify({ factorId: factor.id, code: codigoTotp(factor.secreto) });
+    if (verificacion.error) falla(`verificar el segundo factor de ${u.clave}`, verificacion.error.message);
+    await cliente.auth.signOut({ scope: "local" });
+    factores[u.clave] = factor;
+  }
+  return factores;
+}
+
 export default async function setup(project: TestProject) {
   const entorno = leerEntornoLocal();
 
@@ -297,9 +331,11 @@ export default async function setup(project: TestProject) {
   await verificarLimpio(admin);
 
   let ids: IdsDatos;
+  let factores: Record<ClaveUsuario, FactorPrueba>;
   let fotoBase: FotoBase;
   try {
     ids = await crearDatos(admin, contrasena);
+    factores = await registrarFactores(entorno.url, entorno.llavePublicable, contrasena);
     fotoBase = await tomarFotoBase(admin, ids);
   } catch (error) {
     await limpiar(admin);
@@ -310,6 +346,7 @@ export default async function setup(project: TestProject) {
     url: entorno.url,
     llavePublicable: entorno.llavePublicable,
     contrasena,
+    factores,
     fotoBase,
     ...ids,
   });
