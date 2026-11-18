@@ -345,10 +345,20 @@ describe("Integridad: nivel de comisión y rol", () => {
     expect((await leerUsuario(u.id)).nivel_comision).toBeNull();
   });
 
-  it("rechaza un rol que no es DIRECTOR_REGIONAL, GERENTE ni EJECUTIVO", async () => {
+  it("rechaza un rol que no es DIRECTOR_REGIONAL, GERENTE, EJECUTIVO ni EXTERNO", async () => {
     const { error, usuario } = await intentarRolInvalido();
     esperarRechazoPor(error, VALOR_INVALIDO, "rol_usuario");
     expect((await leerUsuario(usuario.id)).rol).toBe("EJECUTIVO");
+  });
+
+  // Migración rol_externo: solo el valor del enum. Las reglas de quién puede
+  // ser externo y de su patrocinador llegan después (R3 del plan paso 71).
+  it("acepta el rol EXTERNO", async () => {
+    const { sucursalId } = await orgConSucursal();
+    const u = await reg.crearUsuario({ sucursalId });
+    const { error } = await admin.from("usuarios").update({ rol: "EXTERNO" }).eq("id", u.id);
+    expect(error).toBeNull();
+    expect((await leerUsuario(u.id)).rol).toBe("EXTERNO");
   });
 });
 
