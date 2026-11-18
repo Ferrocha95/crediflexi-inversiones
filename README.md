@@ -373,4 +373,8 @@ Nada de esto está hecho. Hasta cumplir **toda** la lista, solo datos sintético
 - [ ] **Aviso de privacidad** publicado y entregado a quien corresponda.
 - [ ] **Borrar los usuarios sintéticos** (cuentas y filas) y los datos de prueba.
 - [ ] Revisar las políticas de RLS y del almacenamiento contra el proyecto de la nube.
+- [ ] **Compliance** revisó la comisión por reclutamiento en cadena (un externo que recluta a otro externo) antes de pagarla o mostrarla como cifra oficial (pendiente (jjjjjjj)).
+- [ ] **SMTP propio** configurado en Supabase para las invitaciones de correo: sin SMTP propio son 2 correos por hora; con uno configurado, 30 (documentación oficial de Supabase, confirmado por Fernando el 17/11/2026).
+- [ ] **Llave secreta** de Supabase solo en las variables de entorno del servidor en Vercel, rotada antes de cargar datos reales; la app la usa solo para invitar cuentas y deshacer una invitación cuyo registro falló (plan paso 71, sección 7).
+- [ ] **Dominio de correo oficial** configurado (sin él no se puede invitar a internos) y el rol de cada persona verificado en la base de la nube.
 - [ ] Cambiar `ENTORNO=produccion` (quita la franja) y volver a desplegar.

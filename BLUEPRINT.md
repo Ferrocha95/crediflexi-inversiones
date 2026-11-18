@@ -62,9 +62,10 @@ Sobre el "cero errores": la app reduce los errores con validaciones. Pero hay re
 | Director regional de inversiones | Sergio Soto | Todo su ámbito. Edita parámetros |
 | Gerente de inversiones | Xóchitl Rosas | Su equipo, su red y su propia meta |
 | Ejecutivo de inversiones | Fernando Rocha y 1 más | Lo propio y su red |
-| Asesor externo | (por dar de alta) | No entra al sistema al inicio. Lo registran su ejecutivo o gerente |
+| Asesor externo | (por dar de alta) | Tiene cuenta (rol EXTERNO, alta por invitación de correo). Lo da de alta un Director Regional o alguien con la bandera Sistemas. Qué ve y qué hace: por decidir (H5 del plan paso 71) |
 
 - Todos usan **la misma app**. Cambian los permisos y la meta.
+- **Actualizado el 17/11/2026** (plan `C:\dev\informes\paso71-red-externos-plan.md`, autorizado por Fernando): las cuentas (internas y externas) las da de alta o modifica cualquier Director Regional o quien tenga la bandera **Sistemas** (booleano aparte del rol; hoy, Javi y Fernando; se asigna por SQL). Un Director Regional nuevo necesita además la autorización de Javi y de alguien con la bandera Sistemas. Un externo puede reclutar a otro externo, de un solo nivel. Solo un Ejecutivo puede pasar a externo, desde el momento exacto del cambio y sin tocar el historial. Si esto choca con otra parte de este documento, manda esta nota (y `CLAUDE.md`).
 - Todo usuario pertenece a una **sucursal**. En tus archivos aparecen Metepec, Toluca y Valle de Bravo. Así, si luego se comparte entre sucursales, no hay que rehacer nada.
 - 🟡 **Quién puede editar parámetros:** dijiste "todos, principalmente el director regional". Arranca así: todos pueden editar, y **cada cambio queda registrado** con quién, cuándo y valor anterior, con botón para revertir. Mi recomendación: dejar las tasas y las tablas de comisión solo al Director. Es un interruptor en Configuración.
 
@@ -294,7 +295,7 @@ Todas las tablas llevan `id`, `creado_en`, `actualizado_en`, `creado_por`. Diner
 - `periodos(mes, quincena, corte_fecha, cerrado)`.
 
 **Red**
-- `externos(registrado_por, datos, nivel, estado)` con sus documentos de alta.
+- ~~`externos(registrado_por, datos, nivel, estado)` con sus documentos de alta.~~ Reemplazado (17/11/2026): el externo es un usuario con rol `EXTERNO` en `usuarios`, con su patrocinador en `jefe_id` y su historial de rol y patrocinio en `usuarios_historial`. Sin documentos de alta (`CLAUDE.md`, alcance vigente).
 
 **Sistema**
 - `bitacora(usuario_id, accion, entidad, entidad_id, campos_modificados, momento)`. **Solo inserción.** Nunca guarda valores de datos personales, solo nombres de campos.
@@ -412,6 +413,8 @@ Nombre, sexo, fecha de nacimiento, entidad de nacimiento, estado civil, régimen
 Cada vez que te regresen algo: motivo, campo afectado y cuándo. Se acumula para convertirlo en validación. **Esto es lo que más sube la calidad con el tiempo.**
 
 ### 12.7 Alta de externos
+
+> **Fuera del alcance vigente** (`CLAUDE.md`): sin archivos, sin datos bancarios y sin exportación a YUNIUS. El alta de un externo es la invitación de correo del plan paso 71. Lo de abajo queda como referencia.
 
 - Checklist propio (usa `ALTA_DE_USUARIO_EN_YUNIUS.xlsx` y `FORMATO_LAYOUT_DATOS.xlsx`). ❓ Falta confirmar cuál aplica a cada caso.
 - `FORMATO_LAYOUT_DATOS.xlsx` incluye datos de nómina y bancarios (IMSS, cuenta, CLABE y tarjeta). **No almacenar número de tarjeta.** La CLABE basta para pagar. Confirmar con Administración si realmente hace falta.

@@ -24,7 +24,7 @@ Si `BLUEPRINT.md` contradice esta sección, **manda CLAUDE.md**.
 - La app **NO** guarda datos sensibles: nada de RFC, CURP, CLABE, cuentas, tarjetas, INE, documentos de identidad ni estados de cuenta. Solo datos básicos de cliente (nombre, teléfono, correo).
 - El módulo de alta es solo un checklist de estados y fechas, sin archivos ni datos de identidad.
 - No hay exportación a YUNIUS.
-- Los externos solo tienen nombre, contacto, nivel y producción.
+- Los externos tienen cuenta en la app (rol EXTERNO, alta por invitación de correo) con nombre, correo, nivel y producción; sin datos sensibles, igual que los internos. Autorizado por Fernando el 17/11/2026 (plan `C:\dev\informes\paso71-red-externos-plan.md`).
 - Desarrollo y pruebas con datos sintéticos. Los datos reales básicos solo entran en producción, con autorización de la gerente.
 
 @AGENTS.md
