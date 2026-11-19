@@ -1,46 +1,89 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // El cliente de administrador se simula: estas pruebas no disparan ninguna
-// invitación real. Solo fijan la lógica del módulo (invitar, escribir el amarre
-// en app_metadata.alta y deshacer si falla el resto).
+// invitación real. Fijan la lógica del módulo: invitar solo ata una cuenta que
+// esta llamada creó (no pisa una ajena ni una activa), escribe el amarre en
+// app_metadata.alta, y deshace de forma segura (solo si la cuenta sigue
+// invitada y sin usar).
 const inviteUserByEmail = vi.fn();
 const updateUserById = vi.fn();
 const deleteUser = vi.fn();
+const getUserById = vi.fn();
 
 vi.mock("../../../src/servidor/supabase/administrador", () => ({
-  crearClienteAdministrador: () => ({ auth: { admin: { inviteUserByEmail, updateUserById, deleteUser } } }),
+  crearClienteAdministrador: () => ({ auth: { admin: { inviteUserByEmail, updateUserById, deleteUser, getUserById } } }),
 }));
 
-const { invitar, deshacerInvitacion, MENSAJE_FALLA_INVITACION } = await import("../../../src/servidor/supabase/invitaciones");
+const { invitar, MENSAJE_FALLA_INVITACION, MENSAJE_CORREO_YA_INVITADO } = await import(
+  "../../../src/servidor/supabase/invitaciones"
+);
 
 const ALTA = { invitado_por: "u-1", organizacion_id: "o-1", sucursal_id: "s-1" };
 
+// Cuenta recién invitada por esta llamada: sin amarre, sin confirmar, sin inicio.
+const usuarioFresco = (id = "auth-9") => ({
+  id,
+  app_metadata: { provider: "email", providers: ["email"] },
+  email_confirmed_at: null,
+  last_sign_in_at: null,
+});
+
 beforeEach(() => {
-  inviteUserByEmail.mockReset();
-  updateUserById.mockReset();
-  deleteUser.mockReset();
+  for (const f of [inviteUserByEmail, updateUserById, deleteUser, getUserById]) f.mockReset();
 });
 
 describe("invitar", () => {
-  it("invita, escribe app_metadata.alta y devuelve el authId", async () => {
-    inviteUserByEmail.mockResolvedValue({ data: { user: { id: "auth-9" } }, error: null });
-    updateUserById.mockResolvedValue({ data: { user: { id: "auth-9" } }, error: null });
+  it("invita una cuenta nueva, escribe app_metadata.alta y devuelve el authId y un deshacer", async () => {
+    inviteUserByEmail.mockResolvedValue({ data: { user: usuarioFresco() }, error: null });
+    updateUserById.mockResolvedValue({ data: { user: usuarioFresco() }, error: null });
 
     const r = await invitar("persona@ejemplo.test", ALTA);
 
-    expect(r).toEqual({ ok: true, authId: "auth-9" });
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.authId).toBe("auth-9");
+      expect(typeof r.deshacer).toBe("function");
+    }
     expect(inviteUserByEmail).toHaveBeenCalledWith("persona@ejemplo.test", undefined);
     expect(updateUserById).toHaveBeenCalledWith("auth-9", { app_metadata: { alta: ALTA } });
     expect(deleteUser).not.toHaveBeenCalled();
   });
 
   it("pasa redirectTo cuando se le da", async () => {
-    inviteUserByEmail.mockResolvedValue({ data: { user: { id: "auth-9" } }, error: null });
+    inviteUserByEmail.mockResolvedValue({ data: { user: usuarioFresco() }, error: null });
     updateUserById.mockResolvedValue({ data: {}, error: null });
 
     await invitar("p@ejemplo.test", ALTA, "https://app.example/acceso/invitacion");
 
     expect(inviteUserByEmail).toHaveBeenCalledWith("p@ejemplo.test", { redirectTo: "https://app.example/acceso/invitacion" });
+  });
+
+  it("si el correo ya tiene una invitación atada, no sobrescribe el amarre ni borra la cuenta", async () => {
+    // inviteUserByEmail reenvía a una cuenta invitada que no confirmó: podría ser
+    // de otra alta. Si ya trae app_metadata.alta, no es nuestra: se rechaza.
+    inviteUserByEmail.mockResolvedValue({
+      data: { user: { id: "auth-x", app_metadata: { alta: { invitado_por: "otro", organizacion_id: "o-2", sucursal_id: "s-2" } }, email_confirmed_at: null, last_sign_in_at: null } },
+      error: null,
+    });
+
+    const r = await invitar("p@ejemplo.test", ALTA);
+
+    expect(r).toEqual({ ok: false, mensaje: MENSAJE_CORREO_YA_INVITADO });
+    expect(updateUserById).not.toHaveBeenCalled();
+    expect(deleteUser).not.toHaveBeenCalled();
+  });
+
+  it("si el correo ya es de una cuenta activa, no la toca", async () => {
+    inviteUserByEmail.mockResolvedValue({
+      data: { user: { id: "auth-y", app_metadata: {}, email_confirmed_at: "2026-01-01T00:00:00Z", last_sign_in_at: null } },
+      error: null,
+    });
+
+    const r = await invitar("p@ejemplo.test", ALTA);
+
+    expect(r).toEqual({ ok: false, mensaje: MENSAJE_CORREO_YA_INVITADO });
+    expect(updateUserById).not.toHaveBeenCalled();
+    expect(deleteUser).not.toHaveBeenCalled();
   });
 
   it("si falla la invitación, no toca app_metadata y devuelve un error neutro", async () => {
@@ -53,24 +96,55 @@ describe("invitar", () => {
     expect(deleteUser).not.toHaveBeenCalled();
   });
 
-  it("si falla escribir el amarre, borra la cuenta recién invitada y devuelve error", async () => {
-    inviteUserByEmail.mockResolvedValue({ data: { user: { id: "auth-9" } }, error: null });
+  it("si falla escribir el amarre, borra la cuenta recién creada (verificando que siga invitada) y devuelve error", async () => {
+    inviteUserByEmail.mockResolvedValue({ data: { user: usuarioFresco() }, error: null });
     updateUserById.mockResolvedValue({ data: null, error: { message: "no meta" } });
+    getUserById.mockResolvedValue({ data: { user: usuarioFresco() }, error: null });
     deleteUser.mockResolvedValue({ data: null, error: null });
 
     const r = await invitar("p@ejemplo.test", ALTA);
 
     expect(r).toEqual({ ok: false, mensaje: MENSAJE_FALLA_INVITACION });
+    expect(getUserById).toHaveBeenCalledWith("auth-9");
     expect(deleteUser).toHaveBeenCalledWith("auth-9");
   });
 });
 
-describe("deshacerInvitacion", () => {
-  it("borra la cuenta de Auth por su id", async () => {
+describe("deshacer (el cierre que devuelve invitar)", () => {
+  async function invitarOk() {
+    inviteUserByEmail.mockResolvedValue({ data: { user: usuarioFresco() }, error: null });
+    updateUserById.mockResolvedValue({ data: { user: usuarioFresco() }, error: null });
+    const r = await invitar("p@ejemplo.test", ALTA);
+    if (!r.ok) throw new Error("se esperaba ok");
+    return r;
+  }
+
+  it("borra la cuenta si sigue invitada y sin usar", async () => {
+    const r = await invitarOk();
+    getUserById.mockResolvedValue({ data: { user: usuarioFresco() }, error: null });
     deleteUser.mockResolvedValue({ data: null, error: null });
 
-    await deshacerInvitacion("auth-7");
+    await r.deshacer();
 
-    expect(deleteUser).toHaveBeenCalledWith("auth-7");
+    expect(getUserById).toHaveBeenCalledWith("auth-9");
+    expect(deleteUser).toHaveBeenCalledWith("auth-9");
+  });
+
+  it("no borra la cuenta si la persona ya la aceptó (carrera)", async () => {
+    const r = await invitarOk();
+    getUserById.mockResolvedValue({ data: { user: { ...usuarioFresco(), email_confirmed_at: "2026-01-01T00:00:00Z" } }, error: null });
+
+    await r.deshacer();
+
+    expect(deleteUser).not.toHaveBeenCalled();
+  });
+
+  it("no borra si la cuenta ya no existe", async () => {
+    const r = await invitarOk();
+    getUserById.mockResolvedValue({ data: { user: null }, error: null });
+
+    await r.deshacer();
+
+    expect(deleteUser).not.toHaveBeenCalled();
   });
 });
