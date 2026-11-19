@@ -8,7 +8,7 @@
 1. Pedirle a Fernando que corra, dentro de `C:\dev\crediflexi` (el prompt debe terminar en `C:\dev\crediflexi>`), estos tres comandos, uno a la vez: `git branch`, `git log --oneline -8` y `git status`.
 2. Verificado con git el 18 de noviembre de 2026:
    - `main` = `origin/main` = `cc3ada7`: trae todo hasta el Sprint 8b (comparativo 0.6).
-   - La rama `sprint-2bE` está **solo en local** (no existe en `origin`), con **22 commits** sobre `main`; el último es `a23b842`. Árbol limpio. **No se ha fusionado ni subido:** eso lo decide Fernando aparte, después de ver el resumen completo.
+   - La rama `sprint-2bE` está **solo en local** (no existe en `origin`), con **22 commits** sobre `main` hasta `a23b842` (R4 y su pendiente), más los commits de documentación del cierre del 18/11/2026. Árbol limpio. **No se ha fusionado ni subido:** eso lo decide Fernando aparte, después de ver el resumen completo.
    - Las ramas `sprint-6b` a `sprint-8b` ya están contenidas en `main`.
 3. Lo que sigue es **R5** de la Red de externos (sección 3). `git push`, `git merge`, `git checkout`, `git switch` y `git restore` solo con permiso de Fernando por mensaje.
 4. Seguir el protocolo de la sección 9.
@@ -189,6 +189,6 @@ Detalle exacto (anchos, celdas combinadas, formatos, colores) en `docs/FORMATOS_
 
 > Estoy continuando el proyecto de la app interna de Crediflexi, en la Red de externos. Antes de escribir nada:
 > 1. Lee `docs/ESTADO_DEL_PROYECTO.md` (sección 3: qué está hecho y qué sigue) y el plan `C:\dev\informes\paso71-red-externos-plan.md`, sobre todo la sección 5 (decisiones) y lo de R5 en las secciones 7, 8 y 10; también `paso71-r1-verificaciones.md` (V2: la página de la invitación con botón) y `paso71-r4-diseno.md`.
-> 2. Corre `git status` y `git log --oneline -5` y confirma que seguimos en `sprint-2bE`, con el árbol limpio y el último commit `a23b842`. Si hay algo distinto, dímelo y no sigas.
+> 2. Corre `git status` y `git log --oneline -5` y confirma que seguimos en `sprint-2bE`, con el árbol limpio, que `c4bfbea` (R4) y `a23b842` están en el historial y que encima de ellos solo hay commits de documentación del cierre del 18/11/2026. Si hay algo distinto, dímelo y no sigas.
 > 3. Antes de R5 necesito decidir la R4b (protección de la bandera Sistemas en modificar, cambiar de jefe y pasar a externo). Recuérdamela con sus opciones a y b.
 > No fusiones a `main` ni subas a `origin` sin que te lo pida.
