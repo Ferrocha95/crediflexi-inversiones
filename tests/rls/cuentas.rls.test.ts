@@ -480,11 +480,13 @@ describe("Catálogo: funciones y políticas", () => {
       order by p.proname`);
     expect(filas.map((f) => f[0])).toEqual([
       "bitacora_autorizaciones_alta_director",
+      "bitacora_parametros_cuentas",
       "bitacora_solicitudes_alta_director",
       "bitacora_usuarios",
       "historial_usuarios",
       "impedir_editar_bitacora",
       "proteger_historial",
+      "proteger_parametros_cuentas",
       "validar_autorizacion_alta_director",
       "validar_cambio_de_rol",
       "validar_red_externos",

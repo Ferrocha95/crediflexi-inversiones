@@ -476,6 +476,115 @@ $$;`,
     sql: reemplazarEnFuncion("privado.validar_autorizacion_alta_director()", "u.sistemas and u.activo", "true"),
     comprobar: `select position('u.sistemas' in ${definicion("privado.validar_autorizacion_alta_director()")}) = 0 as ok`,
   },
+  // Escritura de cuentas (migración cuentas_escritura, R4 del plan paso 71).
+  {
+    id: "39",
+    nombre: "39. Las funciones de cuentas sin revisar aal2",
+    sql: reemplazarEnFuncion("privado.exigir_sesion_aal2()", "if (select auth.jwt() ->> 'aal') is distinct from 'aal2' then", "if false then"),
+    comprobar: `select position('is distinct from ''aal2''' in ${definicion("privado.exigir_sesion_aal2()")}) = 0 as ok`,
+  },
+  {
+    id: "40",
+    nombre: "40. Cualquiera administra cuentas (sin exigir Director o bandera Sistemas)",
+    sql: reemplazarEnFuncion("privado.exigir_administrador()", "yo.rol <> 'DIRECTOR_REGIONAL' and not yo.sistemas", "false"),
+    comprobar: `select position('not yo.sistemas' in ${definicion("privado.exigir_administrador()")}) = 0 as ok`,
+  },
+  {
+    id: "41",
+    nombre: "41. Un Director administra cuentas de cualquier organización (sin alcance)",
+    sql: reemplazarEnFuncion("privado.exigir_alcance_sucursal(public.usuarios, uuid)", "if yo.sistemas or p_sucursal is null then", "if true then"),
+    comprobar: `select position('if true then' in ${definicion("privado.exigir_alcance_sucursal(public.usuarios, uuid)")}) > 0 as ok`,
+  },
+  {
+    id: "42",
+    nombre: "42. Un interno con cualquier dominio de correo",
+    sql: reemplazarEnFuncion("privado.exigir_dominio_interno(text)", "lower(btrim(p_correo)) not like '%@' || dominio", "false"),
+    comprobar: `select position('not like' in ${definicion("privado.exigir_dominio_interno(text)")}) = 0 as ok`,
+  },
+  {
+    id: "43",
+    nombre: "43. Quien pidió el alta de un Director también la firma",
+    sql: reemplazarEnFuncion("public.autorizar_alta_director(uuid, text)", "if pidio = yo.id then", "if false then"),
+    comprobar: `select position('if pidio = yo.id' in ${definicion("public.autorizar_alta_director(uuid, text)")}) = 0 as ok`,
+  },
+  {
+    id: "44",
+    nombre: "44. registrar_cuenta sin revisar que la cuenta de acceso ya tenga fila",
+    sql: reemplazarEnFuncion(
+      "public.registrar_cuenta(uuid, text, public.rol_usuario, uuid, uuid, text, uuid)",
+      "if exists (select 1 from public.usuarios u where u.auth_id = p_auth_id) then",
+      "if false then",
+    ),
+    comprobar: `select position('u.auth_id = p_auth_id' in ${definicion("public.registrar_cuenta(uuid, text, public.rol_usuario, uuid, uuid, text, uuid)")}) = 0 as ok`,
+  },
+  {
+    id: "45",
+    nombre: "45. anon puede ejecutar registrar_cuenta",
+    sql: `grant execute on function public.registrar_cuenta(uuid, text, public.rol_usuario, uuid, uuid, text, uuid) to anon`,
+    comprobar: `select has_function_privilege('anon', 'public.registrar_cuenta(uuid, text, public.rol_usuario, uuid, uuid, text, uuid)', 'EXECUTE') as ok`,
+  },
+  {
+    id: "46",
+    nombre: "46. authenticated puede actualizar usuarios.sistemas",
+    sql: `grant update (sistemas) on public.usuarios to authenticated`,
+    comprobar: `select has_column_privilege('authenticated', 'public.usuarios', 'sistemas', 'UPDATE') as ok`,
+  },
+  {
+    id: "47",
+    nombre: "47. Un Director cambia a otro Director (sin N1)",
+    sql: reemplazarEnFuncion("privado.exigir_director_solo_sistemas(public.usuarios, public.usuarios)", "otro.rol = 'DIRECTOR_REGIONAL' and not yo.sistemas", "false"),
+    comprobar: `select position('not yo.sistemas' in ${definicion("privado.exigir_director_solo_sistemas(public.usuarios, public.usuarios)")}) = 0 as ok`,
+  },
+  {
+    id: "48",
+    nombre: "48. Un Director desactiva a alguien con la bandera Sistemas (sin H8)",
+    sql: reemplazarEnFuncion("privado.cambiar_activo(uuid, boolean)", "otro.sistemas and not yo.sistemas", "false"),
+    comprobar: `select position('otro.sistemas' in ${definicion("privado.cambiar_activo(uuid, boolean)")}) = 0 as ok`,
+  },
+  {
+    id: "49",
+    nombre: "49. Alguien se desactiva a sí mismo",
+    sql: reemplazarEnFuncion("privado.cambiar_activo(uuid, boolean)", "if otro.id = yo.id then", "if false then"),
+    comprobar: `select position('otro.id = yo.id' in ${definicion("privado.cambiar_activo(uuid, boolean)")}) = 0 as ok`,
+  },
+  {
+    id: "50",
+    nombre: "50. Un externo se queda sin patrocinador (sin N4 en cambiar_patrocinador)",
+    sql: reemplazarEnFuncion("public.cambiar_patrocinador(uuid, uuid)", "otro.rol = 'EXTERNO' and p_jefe is null", "false"),
+    comprobar: `select position('p_jefe is null' in ${definicion("public.cambiar_patrocinador(uuid, uuid)")}) = 0 as ok`,
+  },
+  {
+    id: "51",
+    nombre: "51. Alta o ascenso de Director con una solicitud solo pendiente",
+    sql: reemplazarEnFuncion(
+      "privado.validar_alta(public.usuarios, text, public.rol_usuario, uuid, uuid, uuid, uuid)",
+      "and s.estado = 'AUTORIZADA'",
+      "and s.estado in ('AUTORIZADA', 'PENDIENTE')",
+    ),
+    comprobar: `select position('''PENDIENTE''' in ${definicion("privado.validar_alta(public.usuarios, text, public.rol_usuario, uuid, uuid, uuid, uuid)")}) > 0 as ok`,
+  },
+  {
+    id: "52",
+    nombre: "52. Cualquiera firma como AUTORIZADOR (sin revisar el parámetro)",
+    sql: reemplazarEnFuncion("public.autorizar_alta_director(uuid, text)", "if autorizador <> yo.id::text then", "if false then"),
+    comprobar: `select position('autorizador <> yo.id' in ${definicion("public.autorizar_alta_director(uuid, text)")}) = 0 as ok`,
+  },
+  {
+    id: "53",
+    nombre: "53. Un parámetro de cuentas se puede editar",
+    sql: reemplazarEnFuncion("privado.proteger_parametros_cuentas()", "if tg_op = 'UPDATE' then", "if false then"),
+    comprobar: `select position('tg_op = ''UPDATE''' in ${definicion("privado.proteger_parametros_cuentas()")}) = 0 as ok`,
+  },
+  {
+    id: "54",
+    nombre: "54. registrar_cuenta acepta una cuenta de acceso que no fue invitada",
+    sql: reemplazarEnFuncion(
+      "public.registrar_cuenta(uuid, text, public.rol_usuario, uuid, uuid, text, uuid)",
+      "or cuenta.invited_at is null",
+      "or false",
+    ),
+    comprobar: `select position('invited_at is null' in ${definicion("public.registrar_cuenta(uuid, text, public.rol_usuario, uuid, uuid, text, uuid)")}) = 0 as ok`,
+  },
 ];
 
 // Estado normal esperado después de db:reset.
@@ -586,35 +695,62 @@ const COMPROBACIONES_FINALES = [
                       from pg_policies where schemaname = 'storage' and tablename = 'objects') as ok`,
   },
   {
-    nombre: "11 políticas restrictivas de aal2, una por tabla con RLS en public (10) y en storage.objects, iguales a las de mfa_aal2",
-    sql: `select count(*) = 11
-                 and count(distinct schemaname || '.' || tablename) = 11
+    nombre: "12 políticas restrictivas de aal2, una por tabla con RLS en public (11) y en storage.objects, iguales a las de mfa_aal2",
+    sql: `select count(*) = 12
+                 and count(distinct schemaname || '.' || tablename) = 12
                  and bool_and(roles = '{authenticated}' and cmd = 'ALL' and with_check is null
                               and (policyname = tablename || ': exigir segundo factor (aal2)'
                                    or policyname = 'almacenamiento: exigir segundo factor (aal2)'))
                  and bool_and(replace(qual, ' ', '') = $q$((SELECT(auth.jwt()->>'aal'::text))='aal2'::text)$q$)
-                 and (select count(*) = 10 from pg_class c join pg_namespace n on n.oid = c.relnamespace
+                 and (select count(*) = 11 from pg_class c join pg_namespace n on n.oid = c.relnamespace
                       where n.nspname = 'public' and c.relkind = 'r' and c.relrowsecurity) as ok
           from pg_policies where permissive = 'RESTRICTIVE'`,
   },
   {
-    nombre: "tablas de cuentas (historial, bitácora, solicitudes y autorizaciones de Director): RLS, sin políticas permisivas y sin permisos para anon ni authenticated",
+    nombre: "tablas de cuentas (historial, bitácora, solicitudes y autorizaciones de Director, parámetros): RLS, sin políticas permisivas y sin permisos para anon ni authenticated",
     sql: `select bool_and(c.relrowsecurity
                           and not has_table_privilege('anon', c.oid, 'select,insert,update,delete')
                           and not has_table_privilege('authenticated', c.oid, 'select,insert,update,delete')
                           and not exists (select 1 from pg_policies p where p.schemaname = 'public'
                                           and p.tablename = c.relname and p.permissive = 'PERMISSIVE'))
-                 and count(*) = 4 as ok
+                 and count(*) = 5 as ok
           from pg_class c
           where c.oid in ('public.usuarios_historial'::regclass, 'public.bitacora_cuentas'::regclass,
-                          'public.solicitudes_alta_director'::regclass, 'public.autorizaciones_alta_director'::regclass)`,
+                          'public.solicitudes_alta_director'::regclass, 'public.autorizaciones_alta_director'::regclass,
+                          'public.parametros_cuentas'::regclass)`,
+  },
+  {
+    nombre: "escritura de cuentas: las 10 funciones de public son security definer, con search_path vacío, execute solo para authenticated, y sus reglas son las originales; authenticated sin escritura directa en usuarios",
+    sql: `select count(*) = 10
+                 and bool_and(p.prosecdef and p.proconfig = array['search_path=""']
+                              and has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                              and not has_function_privilege('anon', p.oid, 'EXECUTE'))
+                 and position('is distinct from ''aal2''' in ${definicion("privado.exigir_sesion_aal2()")}) > 0
+                 and position('yo.rol <> ''DIRECTOR_REGIONAL'' and not yo.sistemas' in ${definicion("privado.exigir_administrador()")}) > 0
+                 and position('if yo.sistemas or p_sucursal is null then' in ${definicion("privado.exigir_alcance_sucursal(public.usuarios, uuid)")}) > 0
+                 and position('not like' in ${definicion("privado.exigir_dominio_interno(text)")}) > 0
+                 and position('otro.rol = ''DIRECTOR_REGIONAL'' and not yo.sistemas' in ${definicion("privado.exigir_director_solo_sistemas(public.usuarios, public.usuarios)")}) > 0
+                 and position('otro.sistemas and not yo.sistemas' in ${definicion("privado.cambiar_activo(uuid, boolean)")}) > 0
+                 and position('if otro.id = yo.id then' in ${definicion("privado.cambiar_activo(uuid, boolean)")}) > 0
+                 and position('and s.estado = ''AUTORIZADA''' in ${definicion("privado.validar_alta(public.usuarios, text, public.rol_usuario, uuid, uuid, uuid, uuid)")}) > 0
+                 and position('if tg_op = ''UPDATE'' then' in ${definicion("privado.proteger_parametros_cuentas()")}) > 0
+                 and position('if pidio = yo.id then' in ${definicion("public.autorizar_alta_director(uuid, text)")}) > 0
+                 and position('if autorizador <> yo.id::text then' in ${definicion("public.autorizar_alta_director(uuid, text)")}) > 0
+                 and position('otro.rol = ''EXTERNO'' and p_jefe is null' in ${definicion("public.cambiar_patrocinador(uuid, uuid)")}) > 0
+                 and position('u.auth_id = p_auth_id' in ${definicion("public.registrar_cuenta(uuid, text, public.rol_usuario, uuid, uuid, text, uuid)")}) > 0
+                 and position('or cuenta.invited_at is null' in ${definicion("public.registrar_cuenta(uuid, text, public.rol_usuario, uuid, uuid, text, uuid)")}) > 0
+                 and not exists (select 1 from information_schema.column_privileges c
+                                 where c.grantee = 'authenticated' and c.table_schema = 'public' and c.table_name = 'usuarios'
+                                   and c.privilege_type in ('INSERT', 'UPDATE')) as ok
+          from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+          where n.nspname = 'public' and p.prorettype <> 'trigger'::regtype`,
   },
   {
     nombre: "funciones de cuentas: validar_cadena_de_mando y las de trigger de privado son security definer, con search_path vacío y sin ejecución para anon ni authenticated; el índice único de autorizaciones existe; las reglas son las originales",
     sql: `select bool_and(p.prosecdef and p.proconfig = array['search_path=""']
                           and not has_function_privilege('anon', p.oid, 'EXECUTE')
                           and not has_function_privilege('authenticated', p.oid, 'EXECUTE'))
-                 and count(*) = 10
+                 and count(*) = 12
                  and to_regclass('public.autorizaciones_alta_director_persona_unica') is not null
                  and position('not in (''EJECUTIVO'', ''EXTERNO'')' in ${definicion("privado.validar_cambio_de_rol()")}) > 0
                  and position('old.rol = ''EXTERNO'' and new.rol <> ''EXTERNO''' in ${definicion("privado.validar_cambio_de_rol()")}) > 0
@@ -628,12 +764,16 @@ const COMPROBACIONES_FINALES = [
              or (n.nspname = 'privado' and p.prorettype = 'trigger'::regtype)`,
   },
   {
-    nombre: "las diecisiete funciones de privado",
+    nombre: "las veintiocho funciones de privado",
     sql: `select array_agg(p.proname::text order by p.proname)
-                 = array['actor_actual', 'bitacora_autorizaciones_alta_director', 'bitacora_solicitudes_alta_director',
-                         'bitacora_usuarios', 'historial_usuarios', 'impedir_editar_bitacora',
-                         'organizacion_actual_id', 'parece_dato_sensible', 'proteger_historial', 'subordinados',
-                         'sucursal_visible', 'usuario_actual', 'usuario_actual_id', 'usuarios_de_mi_organizacion',
+                 = array['actor_actual', 'bitacora_autorizaciones_alta_director', 'bitacora_parametros_cuentas',
+                         'bitacora_solicitudes_alta_director', 'bitacora_usuarios', 'cambiar_activo',
+                         'exigir_administrador', 'exigir_alcance_sucursal', 'exigir_alcance_usuario',
+                         'exigir_director_solo_sistemas', 'exigir_dominio_interno', 'exigir_sesion_aal2',
+                         'historial_usuarios', 'impedir_editar_bitacora', 'organizacion_actual_id',
+                         'parametro_cuentas', 'parece_dato_sensible', 'proteger_historial',
+                         'proteger_parametros_cuentas', 'subordinados', 'sucursal_visible', 'usuario_actual',
+                         'usuario_actual_id', 'usuarios_de_mi_organizacion', 'validar_alta',
                          'validar_autorizacion_alta_director', 'validar_cambio_de_rol', 'validar_red_externos'] as ok
           from pg_proc p join pg_namespace n on n.oid = p.pronamespace
           where n.nspname = 'privado'`,
