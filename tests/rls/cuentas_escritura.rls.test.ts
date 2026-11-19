@@ -67,6 +67,7 @@ const M = {
   parametroUsuario: "no es un usuario",
   parametroDominio: "El dominio",
   noExterna: "no puede ser externa",
+  amarre: "no corresponde a esta alta",
 } as const;
 
 interface Actor {
@@ -76,6 +77,8 @@ interface Actor {
 }
 
 // Mundo de la prueba: organización X (sucursales X1 y X2) y organización Y.
+let orgX: string;
+let orgY: string;
 let sucX1: string;
 let sucX2: string;
 let sucY: string;
@@ -113,10 +116,11 @@ async function borrarParametros(ids: number[]): Promise<void> {
 }
 
 beforeAll(async () => {
-  const orgX = await mundo.crearOrganizacion("Org X");
+  orgX = await mundo.crearOrganizacion("Org X");
   sucX1 = await mundo.crearSucursal(orgX, "X1");
   sucX2 = await mundo.crearSucursal(orgX, "X2");
-  sucY = await mundo.crearSucursal(await mundo.crearOrganizacion("Org Y"), "Y1");
+  orgY = await mundo.crearOrganizacion("Org Y");
+  sucY = await mundo.crearSucursal(orgY, "Y1");
   dirX = await actor({ sucursalId: sucX1, rol: "DIRECTOR_REGIONAL" });
   dirX2 = await actor({ sucursalId: sucX1, rol: "DIRECTOR_REGIONAL" });
   dirY = await actor({ sucursalId: sucY, rol: "DIRECTOR_REGIONAL" });
@@ -181,12 +185,23 @@ async function leerSolicitud(id: string) {
 }
 
 // Cuenta de Auth invitada y sin confirmar (como la deja inviteUserByEmail),
-// creada con generateLink para no mandar correos.
-async function cuentaInvitada(correo = `inv-${sufijo()}@${DOMINIO}`): Promise<{ authId: string; correo: string }> {
+// creada con generateLink para no mandar correos. El amarre (R5a) va en
+// app_metadata.alta: por omisión, invitada por dirX a sucX1/orgX. Con alta=null
+// no se escribe amarre (para probar el rechazo cuando falta).
+type Alta = { invitado_por: string; organizacion_id: string; sucursal_id: string };
+async function cuentaInvitada(
+  correo = `inv-${sufijo()}@${DOMINIO}`,
+  alta: Partial<Alta> | null = {},
+): Promise<{ authId: string; correo: string }> {
   const { data, error } = await admin.auth.admin.generateLink({ type: "invite", email: correo });
   expect(error).toBeNull();
-  reg.cuentas.push(data.user!.id);
-  return { authId: data.user!.id, correo };
+  const authId = data.user!.id;
+  reg.cuentas.push(authId);
+  if (alta !== null) {
+    const amarre: Alta = { invitado_por: dirX.u.id, organizacion_id: orgX, sucursal_id: sucX1, ...alta };
+    expect((await admin.auth.admin.updateUserById(authId, { app_metadata: { alta: amarre } })).error).toBeNull();
+  }
+  return { authId, correo };
 }
 
 // Una cuenta objetivo, creada con el administrador.
@@ -319,9 +334,21 @@ describe("registrar_cuenta", () => {
   });
 
   it("quien tiene la bandera Sistemas registra en cualquier organización", async () => {
-    const { authId } = await cuentaInvitada();
+    const { authId } = await cuentaInvitada(undefined, { invitado_por: sisX.u.id, organizacion_id: orgY, sucursal_id: sucY });
     const { error } = await registrar(sisX.aal2, base(authId, { p_sucursal: sucY, p_jefe: dirY.u.id }));
     expect(error).toBeNull();
+  });
+
+  it("la invitación debe corresponder a esta alta: sin amarre, otro que invita u otra sucursal (R5a)", async () => {
+    // Sin app_metadata.alta: no se puede registrar.
+    const sinAmarre = await cuentaInvitada(undefined, null);
+    regla((await registrar(dirX.aal2, base(sinAmarre.authId))).error, M.amarre);
+    // Invitó otra persona (sisX), pero registra dirX.
+    const otroInvita = await cuentaInvitada(undefined, { invitado_por: sisX.u.id });
+    regla((await registrar(dirX.aal2, base(otroInvita.authId))).error, M.amarre);
+    // Otra sucursal de la misma organización: pasa el alcance, falla el amarre.
+    const otraSucursal = await cuentaInvitada(undefined, { sucursal_id: sucX2 });
+    regla((await registrar(dirX.aal2, base(otraSucursal.authId))).error, M.amarre);
   });
 
   it("el Director no registra en otra organización (H3)", async () => {
