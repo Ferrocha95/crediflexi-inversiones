@@ -1,16 +1,16 @@
 # Estado del proyecto — App interna de captación (Crediflexi / Rami Sise)
 
-**Actualizado:** 13 de noviembre de 2026, al empezar el Sprint 2b, etapa E (secciones 0, 2, 3, 4, 5 y 6 con lo verificado en git ese día; antes, 9 de octubre de 2026, al cerrar el Sprint 6c). **Dueño:** Fernando Rocha (ejecutivo de inversiones).
+**Actualizado:** 18 de noviembre de 2026, al cerrar el día con la etapa E del Sprint 2b completa y la Red de externos hasta R4 (secciones 0, 3, 4, 8 y 11 con lo verificado en git ese día; antes, 13 de noviembre de 2026, al empezar la etapa E). **Dueño:** Fernando Rocha (ejecutivo de inversiones).
 **Para quién es este documento:** para retomar el trabajo en una conversación nueva sin perder nada. Si algo de aquí contradice lo que ves en el repositorio, manda el repositorio (`git log`, `git status`) y se corrige este archivo.
 
 ## 0. Cómo retomar (primeros pasos en una conversación nueva)
 
 1. Pedirle a Fernando que corra, dentro de `C:\dev\crediflexi` (el prompt debe terminar en `C:\dev\crediflexi>`), estos tres comandos, uno a la vez: `git branch`, `git log --oneline -8` y `git status`.
-2. Verificado con git el 13 de noviembre de 2026 (`git fetch origin` y `git rev-list --left-right --count main...origin/main` = 0 0):
+2. Verificado con git el 18 de noviembre de 2026:
    - `main` = `origin/main` = `cc3ada7`: trae todo hasta el Sprint 8b (comparativo 0.6).
-   - La rama `sprint-2bE` sale de ese `main` para la etapa E del Sprint 2b (plan en `C:\dev\informes\paso69-2bE-plan.md`).
+   - La rama `sprint-2bE` está **solo en local** (no existe en `origin`), con **22 commits** sobre `main`; el último es `a23b842`. Árbol limpio. **No se ha fusionado ni subido:** eso lo decide Fernando aparte, después de ver el resumen completo.
    - Las ramas `sprint-6b` a `sprint-8b` ya están contenidas en `main`.
-3. Preguntarle a Fernando en qué paso de la etapa E va (`git push`, `git merge`, `git checkout`, `git switch` y `git restore` solo con su permiso por mensaje).
+3. Lo que sigue es **R5** de la Red de externos (sección 3). `git push`, `git merge`, `git checkout`, `git switch` y `git restore` solo con permiso de Fernando por mensaje.
 4. Seguir el protocolo de la sección 9.
 
 ## 1. Qué es y para qué sirve
@@ -50,7 +50,18 @@ Respaldo: se hizo un bundle de git (`C:\dev\respaldos\crediflexi-sprint0a.bundle
 
 ## 3. Qué está en curso
 
-**Sprint 2b, etapa E** (rama `sprint-2bE`, empezada el 13 de noviembre de 2026). Plan aprobado en `C:\dev\informes\paso69-2bE-plan.md`. Pasos: E0 este documento; E1 a E4 "Envío del viernes" (solo el Excel del pipeline; el de Plan y Proyección se muestra como pendiente hasta la 2c); E5 a E7 Inicio con datos (pipeline por estatus, seguimientos de hoy y envío del viernes); E8 a E10 respaldo local con restauración probada; E11 a E15 segundo factor (MFA). Decisiones de Fernando (13/11/2026):
+**Red de externos** (en la misma rama `sprint-2bE`, empezada el 17 de noviembre de 2026). Plan: `C:\dev\informes\paso71-red-externos-plan.md` (la sección 5 tiene las decisiones H1 a H8, N1 a N4 y la forma A); verificaciones en `paso71-r1-verificaciones.md`; diseño de R4 en `paso71-r4-diseno.md`.
+- **Hecho:** R0 documentación (`52c0824`: `CLAUDE.md` autoriza que los externos tengan cuenta); R1 verificaciones; R2 rol `EXTERNO` en el enum (`e109f14`); vencimiento de los enlaces de correo a 24 horas (`a46a7d4`, pendiente (kkkkkkk)); R3 bandera Sistemas, historial de rol y patrocinio, reglas de la red de un solo nivel, bitácora de cuentas y solicitudes de alta de Director (`c4b974c`); decisiones del 18/11 (`8b988a5`); R4 las 10 funciones de escritura `security definer` y `parametros_cuentas` (`c4bfbea`); e2e intermitente anotada (`a23b842`, (nnnnnnn)). Mutaciones 25 a 54: todas MATADAS.
+- **Siguiente: R5** (servidor con la llave secreta solo para `inviteUserByEmail` y para deshacer una invitación, página `/acceso/invitacion` con botón para no gastar el token al abrirse, enlace al segundo factor). Antes de empezar R5, Fernando decide la **R4b** (abajo).
+- **Por decidir antes o durante R5:**
+  - **R4b** (revisión automática de seguridad del commit `c4bfbea`): (a) que a alguien con la bandera Sistemas solo lo pueda modificar, cambiar de jefe o pasar a externo otra persona con la bandera (hoy H8 solo protege desactivar y reactivar); (b) además, que una cuenta con la bandera no pueda ser externa. Fernando elige a, a y b, o dejarlo.
+  - **Atar la invitación a quien la manda** (misma revisión): al invitar, guardar en `app_metadata` quién invitó y a qué sucursal, y que `registrar_cuenta` exija que coincidan. Propuesto para R5.
+  - **H5** (qué ve y qué hace un externo): abierta, va en R7.
+  - **V7:** confirmar en el panel de la nube que existe `btree_gist` (hoy se usa el plan B, sin la extensión).
+  - **En la nube, a mano:** *Email OTP expiration* = 86400 en el panel (pendiente (kkkkkkk)).
+  - Las 5 preguntas abiertas del plan (ggggggg): dominio oficial, rol de Sergio en la base real, porcentaje externo-recluta-externo, si un externo vuelve a interno, revisión de compliance.
+
+**Sprint 2b, etapa E: completa** (rama `sprint-2bE`, del 13 al 17 de noviembre de 2026). Plan aprobado en `C:\dev\informes\paso69-2bE-plan.md`. Hecho: E0 documentación (`3ac9796`); E1 a E4 "Envío del viernes" (`ae5ab7c`, `3f10a3f`, `ca31094`, `93f3a68`); E5 a E7 Inicio con datos (`f8078c8`); E8 a E10 respaldo local con restauración probada (`7ec85fe`, `09f4168`, `f4dafc6`); E11 a E14 segundo factor: pantallas (`9f5c005`), la app lo exige (`5085e2d`) y la base lo exige con 7 políticas restrictivas de aal2 (`c020ffa`), con las decisiones de Fernando en (ddddddd). Pasos: E0 este documento; E1 a E4 "Envío del viernes" (solo el Excel del pipeline; el de Plan y Proyección se muestra como pendiente hasta la 2c); E5 a E7 Inicio con datos (pipeline por estatus, seguimientos de hoy y envío del viernes); E8 a E10 respaldo local con restauración probada; E11 a E15 segundo factor (MFA). Decisiones de Fernando (13/11/2026):
 - un ejecutivo por archivo, como dice `docs/FORMATOS_EXCEL.md`; un superior elige a cuál de su equipo descargar;
 - "Listo" en el envío = sin avisos en la revisión previa;
 - respaldo local sin cifrar mientras solo haya datos sintéticos; el de producción debe ir cifrado (lista previa a datos reales del README);
@@ -76,11 +87,11 @@ Respaldo: se hizo un bundle de git (`C:\dev\respaldos\crediflexi-sprint0a.bundle
 ## 4. Orden de lo que sigue
 
 Hecho: 2a, 2b (etapas A a D), 3a, 4 (simulador de comisiones, sin guardar inversiones), 5 (ajustes del dueño al PDF y al modo reclutamiento), 6a (glosario, tasa neta, límites, tercera página y pantalla sin cálculo), 6b (días naturales y fechas de pago; resuelve la parte B del 6a, (qqqq)), 6c (ajustes de comisiones), 7a (PDF de comisiones, reclutamiento para internos, comparativo 0.5), 7b y 7c (Biblioteca con subcarpetas; era la 2e), 7d (texto base fuera), 8a (preparación del despliegue de prueba) y 8b (comparativo 0.6). Lo que sigue:
-1. **2b, etapa E** (en curso, rama `sprint-2bE`): "Envío del viernes", Inicio, respaldo y documentación. Segundo factor (MFA) antes de cargar datos reales.
+1. ~~**2b, etapa E**~~: completa el 17 de noviembre de 2026 (rama `sprint-2bE`, sin fusionar).
 2. **2c** **plan semanal** y **proyección** con exportación a Excel; completa el "Envío del viernes" con el segundo archivo.
 3. **2d** **Cartera** (mini CRM) y registro de cierres, con vencimientos a 30, 60 y 90 días. Con ella, las comisiones pueden leer las inversiones reales en vez de simularlas (pendiente (qqq)).
 4. ~~**2e** Biblioteca~~: hecha en los Sprints 7b y 7c (sin versiones ni vigencias, (ggggg)).
-5. **Red de externos** (rol EXTERNO, pendiente (rrr)) y **checklist de alta**.
+5. **Red de externos** (en curso desde el 17 de noviembre de 2026, en `sprint-2bE`; R0 a R4 hechos, sigue R5; plan `C:\dev\informes\paso71-red-externos-plan.md`) y **checklist de alta**.
 6. **Parámetros editables** con historial.
 7. **Agente IA** (se cobra por uso; usa los mismos permisos del usuario).
 
@@ -149,7 +160,7 @@ Detalle exacto (anchos, celdas combinadas, formatos, colores) en `docs/FORMATOS_
 - **Verificación en dos pasos de su cuenta de GitHub:** sin confirmar, con el repositorio ya en internet.
 - Aclarar con la empresa de quién es lo construido si se piensa vender.
 
-**Técnicos (lista completa en `PENDIENTES_TECNICOS.md`):** traducir errores de la base de datos a español; MFA en las políticas; convertir el trigger de cadena de mando a `security definer` antes de abrir escritura; rehacer las pruebas de escritura al abrir permisos; bitácora de cambios; `seed.sql` con datos sintéticos; `.gitattributes` para finales de línea; ESLint 9 descontinuado; semilla con `desde` y `hasta` como texto; vigencias y tablas por entidad; actualizar la sección 9 del blueprint; semilla sintética para pruebas de lógica; etiqueta legible para el estatus del tramo; prueba de extremo a extremo con Playwright; mapa de la lógica del plazo adicional sin uso real.
+**Técnicos (lista completa en `PENDIENTES_TECNICOS.md`):** traducir errores de la base de datos a español; ~~MFA en las políticas~~ (hecho en E14, `c020ffa`); ~~convertir el trigger de cadena de mando a `security definer`~~ (hecho en R3, `c4b974c`); rehacer las pruebas de escritura al abrir permisos (hecho para cuentas en R4; faltan prospectos y biblioteca); bitácora de cambios (existe la de cuentas, `bitacora_cuentas`; falta la general de parámetros de negocio); e2e intermitentes (zzz), (aaaaaa), (lllllll), (mmmmmmm) y (nnnnnnn); `seed.sql` con datos sintéticos; `.gitattributes` para finales de línea; ESLint 9 descontinuado; semilla con `desde` y `hasta` como texto; vigencias y tablas por entidad; actualizar la sección 9 del blueprint; semilla sintética para pruebas de lógica; etiqueta legible para el estatus del tramo; prueba de extremo a extremo con Playwright; mapa de la lógica del plazo adicional sin uso real.
 
 ## 9. Protocolo de trabajo (aprendido a base de tropiezos)
 
@@ -176,4 +187,8 @@ Detalle exacto (anchos, celdas combinadas, formatos, colores) en `docs/FORMATOS_
 
 ## 11. Mensaje sugerido para abrir la conversación nueva
 
-> Estoy continuando el proyecto de la app interna de Crediflexi. Lee `docs/ESTADO_DEL_PROYECTO.md`, que tiene dónde vamos y el protocolo de trabajo, y el plan `C:\dev\informes\paso69-2bE-plan.md`. Primero dime qué comandos de git quieres que corra para confirmar el estado. Luego seguimos con el siguiente paso de la etapa E del Sprint 2b.
+> Estoy continuando el proyecto de la app interna de Crediflexi, en la Red de externos. Antes de escribir nada:
+> 1. Lee `docs/ESTADO_DEL_PROYECTO.md` (sección 3: qué está hecho y qué sigue) y el plan `C:\dev\informes\paso71-red-externos-plan.md`, sobre todo la sección 5 (decisiones) y lo de R5 en las secciones 7, 8 y 10; también `paso71-r1-verificaciones.md` (V2: la página de la invitación con botón) y `paso71-r4-diseno.md`.
+> 2. Corre `git status` y `git log --oneline -5` y confirma que seguimos en `sprint-2bE`, con el árbol limpio y el último commit `a23b842`. Si hay algo distinto, dímelo y no sigas.
+> 3. Antes de R5 necesito decidir la R4b (protección de la bandera Sistemas en modificar, cambiar de jefe y pasar a externo). Recuérdamela con sus opciones a y b.
+> No fusiones a `main` ni subas a `origin` sin que te lo pida.
