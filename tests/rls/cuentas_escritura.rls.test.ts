@@ -66,6 +66,7 @@ const M = {
   parametroEditar: "no se puede editar",
   parametroUsuario: "no es un usuario",
   parametroDominio: "El dominio",
+  noExterna: "no puede ser externa",
 } as const;
 
 interface Actor {
@@ -506,10 +507,12 @@ describe("modificar_cuenta", () => {
   });
 
   it("cambia nombre, nivel, sucursal y rol entre internos, sin tocar la bandera", async () => {
+    // El objetivo tiene la bandera, así que con R4b (opción a) solo Sistemas lo
+    // modifica; sisX comprueba que la modificación no reescribe esa columna.
     const u = await objetivo();
     await admin.from("usuarios").update({ sistemas: true }).eq("id", u.id);
     const args = cambios(u.id);
-    expect((await dirX.aal2.rpc("modificar_cuenta", args)).error).toBeNull();
+    expect((await sisX.aal2.rpc("modificar_cuenta", args)).error).toBeNull();
     expect(await leerUsuario(u.id)).toMatchObject({ nombre: args.p_nombre, nivel_comision: "N2", sucursal_id: sucX2, rol: "GERENTE", sistemas: true });
   });
 
@@ -581,6 +584,55 @@ describe("desactivar_cuenta y reactivar_cuenta", () => {
       expect((await sisX.aal2.rpc(funcion, { p_usuario: enY.id })).error).toBeNull();
     });
   }
+});
+
+// ---------------------------------------------------------------------------
+// R4b: la bandera Sistemas protegida en los demás cambios (opción a y b).
+// a: a alguien con la bandera solo lo modifica, cambia de patrocinador o pasa a
+//    externo otra persona con la bandera (la misma protección que desactivar).
+// b: sistemas = true y rol = EXTERNO nunca coexisten, llegue por donde llegue.
+// ---------------------------------------------------------------------------
+
+describe("R4b: la bandera Sistemas solo la administra Sistemas (opción a)", () => {
+  // Pone la bandera a una cuenta objetivo, como en la vida real: por SQL.
+  async function conBandera(opciones: Partial<Parameters<Registro["crearUsuario"]>[0]> = {}) {
+    const u = await objetivo(opciones);
+    expect((await admin.from("usuarios").update({ sistemas: true }).eq("id", u.id)).error).toBeNull();
+    return u;
+  }
+
+  it("modificar_cuenta: a alguien con la bandera solo lo modifica Sistemas", async () => {
+    const u = await conBandera();
+    const args = { p_usuario: u.id, p_nombre: `Usuario ${sufijo()}`, p_nivel: null, p_sucursal: sucX1, p_rol: "EJECUTIVO", p_solicitud: null };
+    negado((await dirX.aal2.rpc("modificar_cuenta", args)).error, M.banderaSoloSistemas);
+    expect((await sisX.aal2.rpc("modificar_cuenta", args)).error).toBeNull();
+  });
+
+  it("cambiar_patrocinador: a alguien con la bandera solo lo cambia Sistemas", async () => {
+    const u = await conBandera();
+    negado((await dirX.aal2.rpc("cambiar_patrocinador", { p_usuario: u.id, p_jefe: dirX.u.id })).error, M.banderaSoloSistemas);
+    expect((await sisX.aal2.rpc("cambiar_patrocinador", { p_usuario: u.id, p_jefe: dirX.u.id })).error).toBeNull();
+  });
+  // Para cambiar_a_externo la opción b es más fuerte (nadie, ni Sistemas, puede
+  // pasar a externo a alguien con la bandera): se prueba en el bloque de abajo.
+});
+
+describe("R4b: una cuenta con la bandera Sistemas no puede ser externa (opción b)", () => {
+  it("la base rechaza sistemas y EXTERNO juntos, llegue por donde llegue", async () => {
+    // Un externo al que se le intenta poner la bandera.
+    const ext = await objetivo({ rol: "EXTERNO", jefeId: ejeX.u.id });
+    esperarError((await admin.from("usuarios").update({ sistemas: true }).eq("id", ext.id)).error, CHECK_VIOLADO, "usuarios_sistemas_no_externo");
+    // Una cuenta con la bandera a la que se le intenta poner el rol EXTERNO.
+    const conBandera = await objetivo();
+    expect((await admin.from("usuarios").update({ sistemas: true }).eq("id", conBandera.id)).error).toBeNull();
+    esperarError((await admin.from("usuarios").update({ rol: "EXTERNO", jefe_id: ejeX.u.id }).eq("id", conBandera.id)).error, CHECK_VIOLADO, "usuarios_sistemas_no_externo");
+  });
+
+  it("cambiar_a_externo no pasa a externo a alguien con la bandera, ni siquiera Sistemas", async () => {
+    const u = await objetivo();
+    expect((await admin.from("usuarios").update({ sistemas: true }).eq("id", u.id)).error).toBeNull();
+    regla((await sisX.aal2.rpc("cambiar_a_externo", { p_usuario: u.id })).error, M.noExterna);
+  });
 });
 
 // ---------------------------------------------------------------------------

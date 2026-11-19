@@ -328,13 +328,15 @@ describe("Cuentas: bitácora", () => {
     const u = await reg.crearUsuario({ sucursalId });
     await cambiar(u.id, { jefe_id: jefe.id });
     await cambiar(u.id, { nombre: `Usuario ${sufijo()}`, sistemas: true });
-    await cambiar(u.id, { rol: "EXTERNO" });
+    // Una cuenta con la bandera no puede ser externa (R4b, opción b): al pasar a
+    // externo se apaga la bandera en el mismo cambio.
+    await cambiar(u.id, { rol: "EXTERNO", sistemas: false });
     const filas = await bitacora(u.id);
     expect(filas.map((f) => [f.accion, [...(f.campos as string[])].sort()])).toEqual([
       ["ALTA", []],
       ["CAMBIO", ["jefe_id"]],
       ["CAMBIO", ["nombre", "sistemas"]],
-      ["CAMBIO", ["rol"]],
+      ["CAMBIO", ["rol", "sistemas"]],
     ]);
   });
 
