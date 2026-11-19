@@ -29,10 +29,15 @@ describe("scripts/con-entorno.mjs", () => {
     expect(() => argumentosNext("build", [])).toThrow();
   });
 
-  it("las llaves van solo en el entorno del proceso hijo, sin el prefijo NEXT_PUBLIC_", () => {
+  it("las llaves (incluida la secreta) van solo en el entorno del proceso hijo, sin el prefijo NEXT_PUBLIC_", () => {
     const base = { PATH: "x" };
-    const entorno = entornoParaNext(base, "http://127.0.0.1:54321", "llave-sintetica");
-    expect(entorno).toEqual({ PATH: "x", SUPABASE_URL: "http://127.0.0.1:54321", SUPABASE_PUBLISHABLE_KEY: "llave-sintetica" });
+    const entorno = entornoParaNext(base, "http://127.0.0.1:54321", "llave-sintetica", "secreta-sintetica");
+    expect(entorno).toEqual({
+      PATH: "x",
+      SUPABASE_URL: "http://127.0.0.1:54321",
+      SUPABASE_PUBLISHABLE_KEY: "llave-sintetica",
+      SUPABASE_SECRET_KEY: "secreta-sintetica",
+    });
     expect(base).toEqual({ PATH: "x" });
     expect(Object.keys(entorno).some((k) => k.startsWith("NEXT_PUBLIC_"))).toBe(false);
   });
@@ -47,28 +52,43 @@ describe("scripts/con-entorno.mjs", () => {
 // El prefijo de las llaves secretas se arma por partes para que ningún literal
 // de llave aparezca en el repositorio (git grep de llaves debe dar cero).
 const PREFIJO_LLAVE_SECRETA = "sb_" + "secret_";
-const EXPUESTO = new RegExp(
-  ["createBrowserClient", "getSession\\(", "NEXT_PUBLIC_SUPABASE", "service_role", "SERVICE_ROLE", "SECRET_KEY", PREFIJO_LLAVE_SECRETA].join("|"),
+// Prohibido en TODO src: cliente de navegador, getSession, variables NEXT_PUBLIC
+// de Supabase, el rol de servicio y cualquier literal de llave secreta.
+const PROHIBIDO_SIEMPRE = new RegExp(
+  ["createBrowserClient", "getSession\\(", "NEXT_PUBLIC_SUPABASE", "service_role", "SERVICE_ROLE", PREFIJO_LLAVE_SECRETA].join("|"),
 );
+// La llave secreta solo se lee por el nombre de su variable de entorno, y solo
+// en el módulo server-only del administrador (R5). En ningún otro archivo de src.
+const ARCHIVO_ADMIN = "src/servidor/supabase/administrador.ts";
+const RE_SECRETO = /SECRET_KEY/;
 
 describe("la app no expone Supabase al navegador", () => {
-  const fuentes = archivosDe("src").map((f) => [path.relative(process.cwd(), f), readFileSync(f, "utf8")] as const);
+  const fuentes = archivosDe("src").map(
+    (f) => [path.relative(process.cwd(), f).split(path.sep).join("/"), readFileSync(f, "utf8")] as const,
+  );
 
   it("el detector marca una llave secreta de ejemplo inventada", () => {
     const ejemplo = `const llave = "${PREFIJO_LLAVE_SECRETA}EjemploInventado0000";`;
-    expect(EXPUESTO.test(ejemplo)).toBe(true);
-    expect(EXPUESTO.test('const llave = "texto sin llave";')).toBe(false);
+    expect(PROHIBIDO_SIEMPRE.test(ejemplo)).toBe(true);
+    expect(PROHIBIDO_SIEMPRE.test('const llave = "texto sin llave";')).toBe(false);
   });
 
-  it("ningún archivo de src usa createBrowserClient, getSession, NEXT_PUBLIC_SUPABASE ni llaves secretas", () => {
-    const hallazgos = fuentes.filter(([, c]) => EXPUESTO.test(c)).map(([f]) => f);
+  it("ningún archivo de src usa createBrowserClient, getSession, NEXT_PUBLIC_SUPABASE, el rol de servicio ni literales de llave secreta", () => {
+    const hallazgos = fuentes.filter(([, c]) => PROHIBIDO_SIEMPRE.test(c)).map(([f]) => f);
     expect(hallazgos).toEqual([]);
   });
 
+  it("la llave secreta solo se lee en el módulo server-only del administrador, por su nombre de variable", () => {
+    const conSecreto = fuentes.filter(([, c]) => RE_SECRETO.test(c)).map(([f]) => f);
+    expect(conSecreto).toEqual([ARCHIVO_ADMIN]);
+    const admin = fuentes.find(([f]) => f === ARCHIVO_ADMIN)?.[1] ?? "";
+    expect(admin).toContain('import "server-only"');
+    expect(admin).toMatch(/process\.env\.SUPABASE_SECRET_KEY/);
+    expect(admin).not.toMatch(/SERVICE_ROLE|service_role/);
+  });
+
   it("solo src/servidor importa @supabase", () => {
-    const fuera = fuentes
-      .filter(([f, c]) => /from "@supabase\//.test(c) && !f.split(path.sep).join("/").startsWith("src/servidor/"))
-      .map(([f]) => f);
+    const fuera = fuentes.filter(([f, c]) => /from "@supabase\//.test(c) && !f.startsWith("src/servidor/")).map(([f]) => f);
     expect(fuera).toEqual([]);
   });
 

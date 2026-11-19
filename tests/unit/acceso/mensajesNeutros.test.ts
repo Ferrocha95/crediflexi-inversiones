@@ -50,14 +50,18 @@ describe("mensajes de falla de la base, neutros", () => {
     expect(mensaje).toMatch(/si sigue igual, avisa a quien administra el sistema\.$/);
   });
 
-  it("ningún archivo de src, salvo src/servidor/supabase/config.ts, dice «Supabase local» ni pide npm run db:start", async () => {
+  it("ningún archivo de src, salvo config.ts y administrador.ts (errores de configuración del arranque), dice «Supabase local» ni pide npm run db:start", async () => {
     const { readdirSync } = await import("node:fs");
     const SRC = path.join(process.cwd(), "src");
+    // config.ts (falta la URL o la llave publicable) y administrador.ts (falta
+    // la llave secreta) son errores de configuración del arranque, no fallos de
+    // la base en la nube: pueden guiar al desarrollo local y al despliegue.
+    const CONFIGURACION = new Set(["src/servidor/supabase/config.ts", "src/servidor/supabase/administrador.ts"]);
     const hallazgos = readdirSync(SRC, { recursive: true, withFileTypes: true })
       .filter((d) => d.isFile() && /\.(ts|tsx)$/.test(d.name))
       .map((d) => path.join(d.parentPath, d.name))
       .map((f) => [path.relative(process.cwd(), f).split(path.sep).join("/"), readFileSync(f, "utf8")] as const)
-      .filter(([f]) => f !== "src/servidor/supabase/config.ts")
+      .filter(([f]) => !CONFIGURACION.has(f))
       .filter(([, c]) => /Supabase local esté|npm run db:start/.test(c))
       .map(([f]) => f);
     expect(hallazgos).toEqual([]);
