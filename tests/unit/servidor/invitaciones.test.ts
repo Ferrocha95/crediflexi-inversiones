@@ -58,11 +58,43 @@ describe("invitar", () => {
     expect(inviteUserByEmail).toHaveBeenCalledWith("p@ejemplo.test", { redirectTo: "https://app.example/acceso/invitacion" });
   });
 
-  it("si el correo ya tiene una invitación atada, no sobrescribe el amarre ni borra la cuenta", async () => {
-    // inviteUserByEmail reenvía a una cuenta invitada que no confirmó: podría ser
-    // de otra alta. Si ya trae app_metadata.alta, no es nuestra: se rechaza.
+  it("permite el reenvío legítimo: misma alta, mismo invitador, cuenta aún sin usar", async () => {
+    // Sergio invita, el enlace no se abre, Sergio reenvía: inviteUserByEmail cae
+    // en la misma cuenta, que ya trae NUESTRO amarre. Como coincide, pasa.
+    inviteUserByEmail.mockResolvedValue({
+      data: { user: { id: "auth-9", app_metadata: { provider: "email", providers: ["email"], alta: ALTA }, email_confirmed_at: null, last_sign_in_at: null } },
+      error: null,
+    });
+
+    const r = await invitar("p@ejemplo.test", ALTA);
+
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.authId).toBe("auth-9");
+      expect(typeof r.deshacer).toBe("function");
+    }
+    expect(inviteUserByEmail).toHaveBeenCalledWith("p@ejemplo.test", undefined); // reenvía el correo
+    expect(updateUserById).not.toHaveBeenCalled(); // mismos datos: no reescribe
+    expect(deleteUser).not.toHaveBeenCalled();
+  });
+
+  it("rechaza el segundo intento si el amarre es de OTRA alta (otra organización o sucursal)", async () => {
+    // La cuenta ya está atada a otra alta: no es nuestra, no se pisa ni se borra.
     inviteUserByEmail.mockResolvedValue({
       data: { user: { id: "auth-x", app_metadata: { alta: { invitado_por: "otro", organizacion_id: "o-2", sucursal_id: "s-2" } }, email_confirmed_at: null, last_sign_in_at: null } },
+      error: null,
+    });
+
+    const r = await invitar("p@ejemplo.test", ALTA);
+
+    expect(r).toEqual({ ok: false, mensaje: MENSAJE_CORREO_YA_INVITADO });
+    expect(updateUserById).not.toHaveBeenCalled();
+    expect(deleteUser).not.toHaveBeenCalled();
+  });
+
+  it("rechaza el reenvío si coincide el invitador y la organización pero cambia la sucursal", async () => {
+    inviteUserByEmail.mockResolvedValue({
+      data: { user: { id: "auth-z", app_metadata: { alta: { ...ALTA, sucursal_id: "s-otra" } }, email_confirmed_at: null, last_sign_in_at: null } },
       error: null,
     });
 

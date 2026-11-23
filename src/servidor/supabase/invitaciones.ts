@@ -34,6 +34,16 @@ function cuentaActiva(usuario: User): boolean {
   return usuario.email_confirmed_at != null || usuario.last_sign_in_at != null;
 }
 
+/** El amarre guardado en app_metadata, si lo hay. */
+function amarreDe(usuario: User): Partial<Alta> | undefined {
+  return (usuario.app_metadata as { alta?: Partial<Alta> } | null)?.alta ?? undefined;
+}
+
+/** Dos amarres son el mismo si coinciden invitador, organización y sucursal. */
+function mismoAmarre(a: Partial<Alta>, b: Alta): boolean {
+  return a.invitado_por === b.invitado_por && a.organizacion_id === b.organizacion_id && a.sucursal_id === b.sucursal_id;
+}
+
 /**
  * Borra una cuenta de Auth, pero solo si sigue invitada y sin usar. Se consulta
  * de nuevo con getUserById por si la persona aceptó la invitación en la ventana
@@ -53,10 +63,13 @@ async function borrarSiSigueInvitada(admin: SupabaseClient, authId: string): Pro
  * user_metadata), por eso el amarre va en un updateUserById aparte.
  *
  * inviteUserByEmail REENVÍA a una cuenta invitada que no haya confirmado, así
- * que la cuenta devuelta puede no ser nueva. Para no secuestrar una invitación
- * ajena ni pisar una cuenta existente, solo se ata (y, si hace falta, se borra)
- * una cuenta recién creada por esta llamada: sin amarre previo y sin usar. Si
- * la cuenta ya trae un amarre o ya está activa, se rechaza sin tocarla.
+ * que la cuenta devuelta puede no ser nueva. Hay tres casos:
+ *  - Cuenta activa (correo confirmado o inicio de sesión): se rechaza sin tocar.
+ *  - Cuenta ya atada a OTRA alta (otro invitador, organización o sucursal): es
+ *    de alguien más, se rechaza sin pisarla.
+ *  - Cuenta ya atada a ESTA misma alta: es un reenvío legítimo (el correo ya se
+ *    reenvió); se acepta sin reescribir nada.
+ *  - Cuenta nueva, sin amarre: se escribe el amarre.
  *
  * Devuelve, en el caso bueno, un cierre `deshacer` acotado a esa cuenta, para
  * que la orquestación del alta (R5d) la borre si registrar_cuenta falla.
@@ -68,8 +81,14 @@ export async function invitar(correo: string, alta: Alta, redirectTo?: string): 
   if (invitacion.error || !invitacion.data.user) return { ok: false, mensaje: MENSAJE_FALLA_INVITACION };
   const usuario = invitacion.data.user;
 
-  const yaAtada = usuario.app_metadata != null && "alta" in usuario.app_metadata;
-  if (yaAtada || cuentaActiva(usuario)) return { ok: false, mensaje: MENSAJE_CORREO_YA_INVITADO };
+  if (cuentaActiva(usuario)) return { ok: false, mensaje: MENSAJE_CORREO_YA_INVITADO };
+
+  const previo = amarreDe(usuario);
+  if (previo !== undefined) {
+    // Reenvío: solo legítimo si es la misma alta; si no, es una invitación ajena.
+    if (!mismoAmarre(previo, alta)) return { ok: false, mensaje: MENSAJE_CORREO_YA_INVITADO };
+    return { ok: true, authId: usuario.id, deshacer: () => borrarSiSigueInvitada(admin, usuario.id) };
+  }
 
   const amarre = await admin.auth.admin.updateUserById(usuario.id, { app_metadata: { alta } });
   if (amarre.error) {
