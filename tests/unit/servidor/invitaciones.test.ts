@@ -14,7 +14,7 @@ vi.mock("../../../src/servidor/supabase/administrador", () => ({
   crearClienteAdministrador: () => ({ auth: { admin: { inviteUserByEmail, updateUserById, deleteUser, getUserById } } }),
 }));
 
-const { invitar, MENSAJE_FALLA_INVITACION, MENSAJE_CORREO_YA_INVITADO } = await import(
+const { invitar, borrarInvitacion, revisarInvitacionPendiente, MENSAJE_FALLA_INVITACION, MENSAJE_CORREO_YA_INVITADO } = await import(
   "../../../src/servidor/supabase/invitaciones"
 );
 
@@ -139,6 +139,49 @@ describe("invitar", () => {
     expect(r).toEqual({ ok: false, mensaje: MENSAJE_FALLA_INVITACION });
     expect(getUserById).toHaveBeenCalledWith("auth-9");
     expect(deleteUser).toHaveBeenCalledWith("auth-9");
+  });
+});
+
+describe("revisarInvitacionPendiente", () => {
+  const conAmarre = (extra: Record<string, unknown> = {}) => ({
+    ...usuarioFresco(),
+    app_metadata: { provider: "email", providers: ["email"], alta: ALTA },
+    ...extra,
+  });
+
+  it("devuelve el amarre si la cuenta sigue invitada y sin usar", async () => {
+    getUserById.mockResolvedValue({ data: { user: conAmarre() }, error: null });
+    expect(await revisarInvitacionPendiente("auth-9")).toEqual({ ok: true, alta: ALTA });
+  });
+
+  it("ok:false si la cuenta no existe", async () => {
+    getUserById.mockResolvedValue({ data: { user: null }, error: null });
+    expect(await revisarInvitacionPendiente("x")).toEqual({ ok: false });
+  });
+
+  it("ok:false si la cuenta ya se usa", async () => {
+    getUserById.mockResolvedValue({ data: { user: conAmarre({ email_confirmed_at: "2026-01-01T00:00:00Z" }) }, error: null });
+    expect(await revisarInvitacionPendiente("x")).toEqual({ ok: false });
+  });
+
+  it("ok:false si la cuenta no trae amarre", async () => {
+    getUserById.mockResolvedValue({ data: { user: usuarioFresco() }, error: null });
+    expect(await revisarInvitacionPendiente("x")).toEqual({ ok: false });
+  });
+});
+
+describe("borrarInvitacion", () => {
+  it("borra la cuenta si sigue invitada y sin usar", async () => {
+    getUserById.mockResolvedValue({ data: { user: usuarioFresco() }, error: null });
+    deleteUser.mockResolvedValue({ data: null, error: null });
+    await borrarInvitacion("auth-9");
+    expect(deleteUser).toHaveBeenCalledWith("auth-9");
+  });
+
+  it("no borra si la cuenta ya se usa", async () => {
+    getUserById.mockResolvedValue({ data: { user: { ...usuarioFresco(), last_sign_in_at: "2026-01-01T00:00:00Z" } }, error: null });
+    await borrarInvitacion("auth-9");
+    expect(deleteUser).not.toHaveBeenCalled();
   });
 });
 

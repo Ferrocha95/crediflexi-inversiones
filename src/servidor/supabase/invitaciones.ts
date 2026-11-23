@@ -98,3 +98,30 @@ export async function invitar(correo: string, alta: Alta, redirectTo?: string): 
 
   return { ok: true, authId: usuario.id, deshacer: () => borrarSiSigueInvitada(admin, usuario.id) };
 }
+
+/**
+ * Lee el amarre de una invitación pendiente, para autorizar su cancelación
+ * (R5d-2). Solo devuelve el amarre si la cuenta sigue invitada (no activa) y
+ * trae los tres campos. No muta nada.
+ */
+export async function revisarInvitacionPendiente(
+  authId: string,
+): Promise<{ ok: true; alta: Alta } | { ok: false }> {
+  const admin = crearClienteAdministrador();
+  const { data } = await admin.auth.admin.getUserById(authId);
+  const usuario = data?.user;
+  if (!usuario || cuentaActiva(usuario)) return { ok: false };
+  const alta = amarreDe(usuario);
+  if (alta?.invitado_por == null || alta.organizacion_id == null || alta.sucursal_id == null) return { ok: false };
+  return { ok: true, alta: { invitado_por: alta.invitado_por, organizacion_id: alta.organizacion_id, sucursal_id: alta.sucursal_id } };
+}
+
+/**
+ * Borra una invitación pendiente, con la misma guardia que el cierre deshacer:
+ * solo borra si la cuenta sigue invitada y sin usar. La llama la cancelación
+ * (R5d-2) DESPUÉS de autorizarla contra la base; es un borrado guardado, así que
+ * nunca toca una cuenta activa, pero no es un permiso: la autorización va antes.
+ */
+export async function borrarInvitacion(authId: string): Promise<void> {
+  await borrarSiSigueInvitada(crearClienteAdministrador(), authId);
+}

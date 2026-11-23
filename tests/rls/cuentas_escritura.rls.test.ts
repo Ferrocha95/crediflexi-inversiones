@@ -793,6 +793,41 @@ describe("cerrar_solicitud_director (N3)", () => {
 });
 
 // ---------------------------------------------------------------------------
+// puede_cancelar_invitacion (R5d-2): autorización de cancelar, regla A∪B.
+// Puede cancelar quien tenga la bandera Sistemas, o sea Director de la
+// organización del amarre, o sea quien envió la invitación (invitado_por).
+// ---------------------------------------------------------------------------
+
+describe("puede_cancelar_invitacion (regla A∪B)", () => {
+  const puede = (c: SupabaseClient, org: string, invitadoPor: string) =>
+    c.rpc("puede_cancelar_invitacion", { p_organizacion: org, p_invitado_por: invitadoPor });
+
+  it("Sistemas puede cancelar cualquier invitación (A: bandera)", async () => {
+    expect((await puede(sisX.aal2, orgX, dirY.u.id)).data).toBe(true);
+    expect((await puede(sisX.aal2, orgY, dirY.u.id)).data).toBe(true);
+  });
+
+  it("un Director puede las de su organización, no las de otra (A: H3)", async () => {
+    // Con otro como invitador, para aislar A de B.
+    expect((await puede(dirX.aal2, orgX, dirY.u.id)).data).toBe(true);
+    expect((await puede(dirX.aal2, orgY, dirY.u.id)).data).toBe(false);
+  });
+
+  it("quien la envió puede cancelarla aunque sea de otra organización (B)", async () => {
+    expect((await puede(dirX.aal2, orgY, dirX.u.id)).data).toBe(true);
+  });
+
+  it("un Gerente que no la envió no puede (ni A ni B)", async () => {
+    expect((await puede(gerX.aal2, orgX, dirY.u.id)).data).toBe(false);
+  });
+
+  it("sin segundo factor, nadie (aal1); anon no la ejecuta", async () => {
+    negado((await puede(dirX.aal1, orgX, dirX.u.id)).error, M.aal2);
+    sinPermisoDeEjecutar((await puede(comoAnonimo(), orgX, dirX.u.id)).error);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // Parámetros de cuentas (H1 y pregunta 1)
 // ---------------------------------------------------------------------------
 
@@ -836,6 +871,7 @@ describe("Catálogo de R4", () => {
     "cerrar_solicitud_director",
     "desactivar_cuenta",
     "modificar_cuenta",
+    "puede_cancelar_invitacion",
     "reactivar_cuenta",
     "registrar_cuenta",
     "solicitar_alta_director",
