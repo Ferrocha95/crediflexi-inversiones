@@ -58,6 +58,18 @@ describe("generarSql", () => {
     expect(sql).toMatch(/^begin;$/m);
     expect(sql).toMatch(/^commit;$/m);
   });
+
+  it("siembra un segundo factor TOTP ya verificado para director (demo local)", () => {
+    // Para que el segundo factor siga ahí tras cada db:reset: director nace con
+    // un factor verificado y secreto fijo. Solo director, no los demás.
+    expect(sql).toContain("insert into auth.mfa_factors");
+    expect(sql).toContain("'totp', 'verified'");
+    expect(sql).toContain("'6I5C73BK2IQNRM3H572WZ6B7T3SOMLJN'");
+    const idAuthDirector = "0000d000-0000-4000-8000-000000000101";
+    expect(sql).toContain(`'${idAuthDirector}', 'Demo local (sembrado)'`);
+    // Un solo factor sembrado (solo director), no para gerente ni ejecutivos.
+    expect(sql.split("Demo local (sembrado)")).toHaveLength(2);
+  });
 });
 
 describe("validarContrasena", () => {

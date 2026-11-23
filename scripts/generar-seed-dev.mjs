@@ -34,8 +34,16 @@ export const USUARIOS_DEV = [
 const LARGO_MINIMO = 12; // minimum_password_length de supabase/config.toml
 const ROL_LEGIBLE = { DIRECTOR_REGIONAL: "Director regional", GERENTE: "Gerente", EJECUTIVO: "Ejecutivo" };
 
+// Segundo factor (TOTP) SEMBRADO para la demo local, por clave de usuario. El
+// secreto base32 es FIJO: así el factor verificado sobrevive a cada db:reset y
+// se usa siempre el mismo código de la app de autenticación. Solo Supabase
+// local (el secreto queda en texto plano, como lo guarda Auth sin cifrado). En
+// producción NUNCA se siembra: cada persona inscribe su propio factor.
+const DEMO_TOTP = { director: "6I5C73BK2IQNRM3H572WZ6B7T3SOMLJN" };
+
 const idAuth = (n) => `0000d000-0000-4000-8000-0000000001${String(n).padStart(2, "0")}`;
 const idUsuario = (n) => `0000d000-0000-4000-8000-0000000002${String(n).padStart(2, "0")}`;
+const idFactor = (n) => `0000d000-0000-4000-8000-0000000003${String(n).padStart(2, "0")}`;
 const literal = (texto) => `'${texto.replaceAll("'", "''")}'`;
 
 /** Lanza si es muy corta; devuelve avisos si no cumple password_requirements (lower_upper_letters_digits). */
@@ -72,6 +80,22 @@ export function generarSql(contrasena) {
         u.jefe ? literal(idUsuario(ids[u.jefe])) : "null"
       })`,
   );
+
+  const factores = USUARIOS_DEV.filter((u) => DEMO_TOTP[u.clave]).map(
+    (u) =>
+      `  (${literal(idFactor(u.n))}, ${literal(idAuth(u.n))}, 'Demo local (sembrado)', 'totp', 'verified', now(), now(), ${literal(DEMO_TOTP[u.clave])})`,
+  );
+  const bloqueFactores = factores.length
+    ? `
+-- Segundo factor (TOTP) sembrado para la demo local: nace un factor YA verificado
+-- con un secreto fijo, para que el segundo factor siga ahí tras cada db:reset. El
+-- secreto va en texto plano (así lo guarda Auth local). Solo datos ficticios,
+-- solo Supabase local; en producción cada persona inscribe el suyo.
+insert into auth.mfa_factors (id, user_id, friendly_name, factor_type, status, created_at, updated_at, secret)
+values
+${factores.join(",\n")};
+`
+    : "";
 
   return `-- GENERADO por scripts/generar-seed-dev.mjs. NO se sube a git (contiene la
 -- contraseña de desarrollo). Solo datos ficticios, solo Supabase local.
@@ -116,7 +140,7 @@ where u.email like '%@prueba.local';
 insert into public.usuarios (id, auth_id, nombre, rol, sucursal_id, jefe_id)
 values
 ${usuarios.join(",\n")};
-
+${bloqueFactores}
 commit;
 `;
 }
