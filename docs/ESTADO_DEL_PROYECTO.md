@@ -1,16 +1,16 @@
 # Estado del proyecto — App interna de captación (Crediflexi / Rami Sise)
 
-**Actualizado:** 18 de noviembre de 2026, al cerrar el día con la etapa E del Sprint 2b completa y la Red de externos hasta R4 (secciones 0, 3, 4, 8 y 11 con lo verificado en git ese día; antes, 13 de noviembre de 2026, al empezar la etapa E). **Dueño:** Fernando Rocha (ejecutivo de inversiones).
+**Actualizado:** 23 de noviembre de 2026, al cerrar el día con la Red de externos hasta R5d (R4b, R5a a R5d: la escritura de cuentas, el servidor con la llave secreta, el alta por invitación y cancelar); antes, 18 de noviembre de 2026 (etapa E del Sprint 2b completa y Red hasta R4) y 13 de noviembre (al empezar la etapa E). Secciones 0, 3, 4 y 11 con lo verificado en git. **Dueño:** Fernando Rocha (ejecutivo de inversiones).
 **Para quién es este documento:** para retomar el trabajo en una conversación nueva sin perder nada. Si algo de aquí contradice lo que ves en el repositorio, manda el repositorio (`git log`, `git status`) y se corrige este archivo.
 
 ## 0. Cómo retomar (primeros pasos en una conversación nueva)
 
 1. Pedirle a Fernando que corra, dentro de `C:\dev\crediflexi` (el prompt debe terminar en `C:\dev\crediflexi>`), estos tres comandos, uno a la vez: `git branch`, `git log --oneline -8` y `git status`.
-2. Verificado con git el 18 de noviembre de 2026:
+2. Verificado con git el 23 de noviembre de 2026:
    - `main` = `origin/main` = `cc3ada7`: trae todo hasta el Sprint 8b (comparativo 0.6).
-   - La rama `sprint-2bE` está **solo en local** (no existe en `origin`), con **22 commits** sobre `main` hasta `a23b842` (R4 y su pendiente), más los commits de documentación del cierre del 18/11/2026. Árbol limpio. **No se ha fusionado ni subido:** eso lo decide Fernando aparte, después de ver el resumen completo.
+   - La rama `sprint-2bE` está **solo en local** (no existe en `origin`), con **32 commits** sobre `main` hasta `c9452d4` (R5d-2, cancelar invitación). Árbol limpio. **No se ha fusionado ni subido:** eso lo decide Fernando aparte, después de ver el resumen completo.
    - Las ramas `sprint-6b` a `sprint-8b` ya están contenidas en `main`.
-3. Lo que sigue es **R5** de la Red de externos (sección 3). `git push`, `git merge`, `git checkout`, `git switch` y `git restore` solo con permiso de Fernando por mensaje.
+3. Lo que sigue es **R5e** de la Red de externos (la página de la invitación y la plantilla de correo; sección 3). `git push`, `git merge`, `git checkout`, `git switch` y `git restore` solo con permiso de Fernando por mensaje.
 4. Seguir el protocolo de la sección 9.
 
 ## 1. Qué es y para qué sirve
@@ -50,12 +50,17 @@ Respaldo: se hizo un bundle de git (`C:\dev\respaldos\crediflexi-sprint0a.bundle
 
 ## 3. Qué está en curso
 
-**Red de externos** (en la misma rama `sprint-2bE`, empezada el 17 de noviembre de 2026). Plan: `C:\dev\informes\paso71-red-externos-plan.md` (la sección 5 tiene las decisiones H1 a H8, N1 a N4 y la forma A); verificaciones en `paso71-r1-verificaciones.md`; diseño de R4 en `paso71-r4-diseno.md`.
-- **Hecho:** R0 documentación (`52c0824`: `CLAUDE.md` autoriza que los externos tengan cuenta); R1 verificaciones; R2 rol `EXTERNO` en el enum (`e109f14`); vencimiento de los enlaces de correo a 24 horas (`a46a7d4`, pendiente (kkkkkkk)); R3 bandera Sistemas, historial de rol y patrocinio, reglas de la red de un solo nivel, bitácora de cuentas y solicitudes de alta de Director (`c4b974c`); decisiones del 18/11 (`8b988a5`); R4 las 10 funciones de escritura `security definer` y `parametros_cuentas` (`c4bfbea`); e2e intermitente anotada (`a23b842`, (nnnnnnn)). Mutaciones 25 a 54: todas MATADAS.
-- **Siguiente: R5** (servidor con la llave secreta solo para `inviteUserByEmail` y para deshacer una invitación, página `/acceso/invitacion` con botón para no gastar el token al abrirse, enlace al segundo factor). Antes de empezar R5, Fernando decide la **R4b** (abajo).
-- **Por decidir antes o durante R5:**
-  - **R4b** (revisión automática de seguridad del commit `c4bfbea`): (a) que a alguien con la bandera Sistemas solo lo pueda modificar, cambiar de jefe o pasar a externo otra persona con la bandera (hoy H8 solo protege desactivar y reactivar); (b) además, que una cuenta con la bandera no pueda ser externa. Fernando elige a, a y b, o dejarlo.
-  - **Atar la invitación a quien la manda** (misma revisión): al invitar, guardar en `app_metadata` quién invitó y a qué sucursal, y que `registrar_cuenta` exija que coincidan. Propuesto para R5.
+**Red de externos** (en la misma rama `sprint-2bE`, empezada el 17 de noviembre de 2026). Planes y diseños en `C:\dev\informes\`: `paso71-red-externos-plan.md` (decisiones H1 a H8, N1 a N4 y la forma A), `paso71-r1-verificaciones.md`, `paso71-r4-diseno.md`, `paso71-r4b-y-atar-invitacion-preguntas.md`, `paso71-r5-plan.md` y `paso71-r5d-alcance.md`.
+- **Hecho antes:** R0 documentación (`52c0824`: `CLAUDE.md` autoriza que los externos tengan cuenta); R1 verificaciones; R2 rol `EXTERNO` en el enum (`e109f14`); vencimiento de los enlaces de correo a 24 horas (`a46a7d4`); R3 bandera Sistemas, historial de rol y patrocinio, reglas de la red de un solo nivel, bitácora de cuentas y solicitudes de alta de Director (`c4b974c`); decisiones del 18/11 (`8b988a5`); R4 las 10 funciones de escritura `security definer` y `parametros_cuentas` (`c4bfbea`); e2e intermitente anotada (`a23b842`). **Mutaciones 25 a 54: todas MATADAS** (R3 y R4).
+- **Hecho el 23/11/2026, cada paso con su prueba de oro rojo→verde:**
+  - **R4b** (`0252dbe`): protección de la bandera Sistemas (opción a y b). Solo quien tiene la bandera puede modificar, cambiar de jefe o pasar a externo a alguien con la bandera; y una cuenta con la bandera **no puede ser externa** (restricción en la base, por cualquier vía).
+  - **R5a** (`5e7cb10`): amarre de la invitación. `registrar_cuenta` exige que `app_metadata.alta` (quién invitó, organización y sucursal) coincida con el alta; si falta o no coincide, rechaza.
+  - **R5b** (`0eee900`): la llave secreta en un módulo `server-only` (`administrador.ts`), solo para `auth.admin`. Guardias de seguridad ajustados (la llave solo en ese módulo).
+  - **R5c** (`d9a22d6`, `ad6c0ca`, `3d5c0a4`): módulo de invitación. `invitar` manda la invitación y escribe el amarre; endurecido para no secuestrar ni borrar cuentas ajenas; reenvío legítimo (misma alta) permitido.
+  - **R5d-1** (`69136ee`): orquestación del alta — validar en seco → invitar → registrar → deshacer si registrar falla.
+  - **R5d-2** (`c9452d4`): cancelar una invitación pendiente, con autorización en la base (`puede_cancelar_invitacion`, regla A∪B: Sistemas, o Director de esa organización, o quien la envió) y borrado guardado.
+  - **Pendiente para estos pasos:** la prueba de mutación (como la de R3/R4); las pruebas de oro ya pasan.
+- **Siguiente: R5e** — página `/acceso/invitacion` (no gasta el token al abrirse; contraseña + "Activar mi cuenta" → `verifyOtp({type:'invite'})` → segundo factor), plantilla de invitación en `config.toml` y en el panel de la nube, y la **primera invitación real** por e2e contra Mailpit local. Luego **R5f** (reenvío y enlaces vencidos). Detalle en `paso71-r5-plan.md`.
   - **H5** (qué ve y qué hace un externo): abierta, va en R7.
   - **V7:** confirmar en el panel de la nube que existe `btree_gist` (hoy se usa el plan B, sin la extensión).
   - **En la nube, a mano:** *Email OTP expiration* = 86400 en el panel (pendiente (kkkkkkk)).
@@ -91,7 +96,7 @@ Hecho: 2a, 2b (etapas A a D), 3a, 4 (simulador de comisiones, sin guardar invers
 2. **2c** **plan semanal** y **proyección** con exportación a Excel; completa el "Envío del viernes" con el segundo archivo.
 3. **2d** **Cartera** (mini CRM) y registro de cierres, con vencimientos a 30, 60 y 90 días. Con ella, las comisiones pueden leer las inversiones reales en vez de simularlas (pendiente (qqq)).
 4. ~~**2e** Biblioteca~~: hecha en los Sprints 7b y 7c (sin versiones ni vigencias, (ggggg)).
-5. **Red de externos** (en curso desde el 17 de noviembre de 2026, en `sprint-2bE`; R0 a R4 hechos, sigue R5; plan `C:\dev\informes\paso71-red-externos-plan.md`) y **checklist de alta**.
+5. **Red de externos** (en curso desde el 17 de noviembre de 2026, en `sprint-2bE`; R0 a R5d hechos, sigue R5e; plan `C:\dev\informes\paso71-red-externos-plan.md`) y **checklist de alta**.
 6. **Parámetros editables** con historial.
 7. **Agente IA** (se cobra por uso; usa los mismos permisos del usuario).
 
@@ -188,7 +193,7 @@ Detalle exacto (anchos, celdas combinadas, formatos, colores) en `docs/FORMATOS_
 ## 11. Mensaje sugerido para abrir la conversación nueva
 
 > Estoy continuando el proyecto de la app interna de Crediflexi, en la Red de externos. Antes de escribir nada:
-> 1. Lee `docs/ESTADO_DEL_PROYECTO.md` (sección 3: qué está hecho y qué sigue) y el plan `C:\dev\informes\paso71-red-externos-plan.md`, sobre todo la sección 5 (decisiones) y lo de R5 en las secciones 7, 8 y 10; también `paso71-r1-verificaciones.md` (V2: la página de la invitación con botón) y `paso71-r4-diseno.md`.
-> 2. Corre `git status` y `git log --oneline -5` y confirma que seguimos en `sprint-2bE`, con el árbol limpio, que `c4bfbea` (R4) y `a23b842` están en el historial y que encima de ellos solo hay commits de documentación del cierre del 18/11/2026. Si hay algo distinto, dímelo y no sigas.
-> 3. Antes de R5 necesito decidir la R4b (protección de la bandera Sistemas en modificar, cambiar de jefe y pasar a externo). Recuérdamela con sus opciones a y b.
+> 1. Lee `docs/ESTADO_DEL_PROYECTO.md` (sección 3: qué está hecho y qué sigue) y los planes en `C:\dev\informes\`: `paso71-red-externos-plan.md`, `paso71-r5-plan.md` (R5e: la página de la invitación y la plantilla de correo) y `paso71-r5d-alcance.md`.
+> 2. Corre `git status` y `git log --oneline -9` y confirma que seguimos en `sprint-2bE`, con el árbol limpio, que `c9452d4` (R5d-2) es el último commit y que debajo están R5d-1, R5c, R5b, R5a y R4b (hasta `0252dbe`). Si hay algo distinto, dímelo y no sigas.
+> 3. Lo que sigue es R5e: la página `/acceso/invitacion`, la plantilla de invitación en `config.toml` y en el panel de la nube, y la primera invitación real por e2e contra Mailpit local (`127.0.0.1`). No toques `config.toml` ni dispares invitaciones reales sin que te lo confirme.
 > No fusiones a `main` ni subas a `origin` sin que te lo pida.
