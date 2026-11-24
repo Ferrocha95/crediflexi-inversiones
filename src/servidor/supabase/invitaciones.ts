@@ -100,20 +100,26 @@ export async function invitar(correo: string, alta: Alta, redirectTo?: string): 
 }
 
 /**
- * Lee el amarre de una invitación pendiente, para autorizar su cancelación
- * (R5d-2). Solo devuelve el amarre si la cuenta sigue invitada (no activa) y
- * trae los tres campos. No muta nada.
+ * Lee el amarre y el correo de una invitación pendiente, para autorizar su
+ * cancelación (R5d-2) o su reenvío (R5f). Solo devuelve datos si la cuenta sigue
+ * invitada (no activa), trae los tres campos del amarre y tiene correo (lo
+ * necesita el reenvío para volver a invitar). No muta nada.
  */
 export async function revisarInvitacionPendiente(
   authId: string,
-): Promise<{ ok: true; alta: Alta } | { ok: false }> {
+): Promise<{ ok: true; alta: Alta; correo: string } | { ok: false }> {
   const admin = crearClienteAdministrador();
   const { data } = await admin.auth.admin.getUserById(authId);
   const usuario = data?.user;
   if (!usuario || cuentaActiva(usuario)) return { ok: false };
   const alta = amarreDe(usuario);
   if (alta?.invitado_por == null || alta.organizacion_id == null || alta.sucursal_id == null) return { ok: false };
-  return { ok: true, alta: { invitado_por: alta.invitado_por, organizacion_id: alta.organizacion_id, sucursal_id: alta.sucursal_id } };
+  if (usuario.email == null || usuario.email === "") return { ok: false };
+  return {
+    ok: true,
+    alta: { invitado_por: alta.invitado_por, organizacion_id: alta.organizacion_id, sucursal_id: alta.sucursal_id },
+    correo: usuario.email,
+  };
 }
 
 /**
