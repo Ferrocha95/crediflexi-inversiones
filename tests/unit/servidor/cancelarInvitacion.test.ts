@@ -53,7 +53,7 @@ describe("cancelarInvitacion", () => {
   it("si puede (base dice true), borra la cuenta y confirma", async () => {
     const r = await cancelarInvitacion("auth-9");
     expect(r).toEqual({ ok: true });
-    expect(rpc.llamadas[0]).toEqual(["puede_cancelar_invitacion", { p_organizacion: "o-1", p_invitado_por: "u-1" }]);
+    expect(rpc.llamadas[0]).toEqual(["puede_cancelar_invitacion", { p_organizacion: "o-1" }]);
     expect(invit.borrados).toEqual(["auth-9"]);
   });
 

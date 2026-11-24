@@ -793,37 +793,47 @@ describe("cerrar_solicitud_director (N3)", () => {
 });
 
 // ---------------------------------------------------------------------------
-// puede_cancelar_invitacion (R5d-2): autorización de cancelar, regla A∪B.
-// Puede cancelar quien tenga la bandera Sistemas, o sea Director de la
-// organización del amarre, o sea quien envió la invitación (invitado_por).
+// Autoridad sobre una invitación pendiente: cancelar (R5d-2) y reenviar (R5f).
+// Las dos comparten privado.tiene_autoridad_sobre_invitacion, que mira el estado
+// VIGENTE de quien llama: la bandera Sistemas, o ser Director Regional de esa
+// organización AHORA. Haber sido quien invitó ya NO basta si perdió la autoridad
+// (decisión de Fernando, 24/11/2026): la autorización es por estado vigente, no
+// por identidad histórica. Ninguna de las dos recibe ya invitado_por.
 // ---------------------------------------------------------------------------
 
-describe("puede_cancelar_invitacion (regla A∪B)", () => {
-  const puede = (c: SupabaseClient, org: string, invitadoPor: string) =>
-    c.rpc("puede_cancelar_invitacion", { p_organizacion: org, p_invitado_por: invitadoPor });
+describe("autoridad sobre una invitación: cancelar y reenviar (estado vigente)", () => {
+  const funciones = ["puede_cancelar_invitacion", "puede_reenviar_invitacion"] as const;
+  const puede = (c: SupabaseClient, fn: string, org: string) => c.rpc(fn, { p_organizacion: org });
 
-  it("Sistemas puede cancelar cualquier invitación (A: bandera)", async () => {
-    expect((await puede(sisX.aal2, orgX, dirY.u.id)).data).toBe(true);
-    expect((await puede(sisX.aal2, orgY, dirY.u.id)).data).toBe(true);
-  });
+  for (const fn of funciones) {
+    it(`${fn}: Sistemas puede en cualquier organización (A: bandera)`, async () => {
+      expect((await puede(sisX.aal2, fn, orgX)).data).toBe(true);
+      expect((await puede(sisX.aal2, fn, orgY)).data).toBe(true);
+    });
 
-  it("un Director puede las de su organización, no las de otra (A: H3)", async () => {
-    // Con otro como invitador, para aislar A de B.
-    expect((await puede(dirX.aal2, orgX, dirY.u.id)).data).toBe(true);
-    expect((await puede(dirX.aal2, orgY, dirY.u.id)).data).toBe(false);
-  });
+    it(`${fn}: un Director solo en su organización, no en otra (A: H3)`, async () => {
+      expect((await puede(dirX.aal2, fn, orgX)).data).toBe(true);
+      expect((await puede(dirX.aal2, fn, orgY)).data).toBe(false);
+    });
 
-  it("quien la envió puede cancelarla aunque sea de otra organización (B)", async () => {
-    expect((await puede(dirX.aal2, orgY, dirX.u.id)).data).toBe(true);
-  });
+    it(`${fn}: un Gerente o Ejecutivo (sin autoridad vigente) no, ni en su organización`, async () => {
+      for (const quien of [gerX, ejeX]) expect((await puede(quien.aal2, fn, orgX)).data).toBe(false);
+    });
 
-  it("un Gerente que no la envió no puede (ni A ni B)", async () => {
-    expect((await puede(gerX.aal2, orgX, dirY.u.id)).data).toBe(false);
-  });
+    it(`${fn}: sin segundo factor (aal1) nadie; anon no la ejecuta`, async () => {
+      negado((await puede(dirX.aal1, fn, orgX)).error, M.aal2);
+      sinPermisoDeEjecutar((await puede(comoAnonimo(), fn, orgX)).error);
+    });
+  }
 
-  it("sin segundo factor, nadie (aal1); anon no la ejecuta", async () => {
-    negado((await puede(dirX.aal1, orgX, dirX.u.id)).error, M.aal2);
-    sinPermisoDeEjecutar((await puede(comoAnonimo(), orgX, dirX.u.id)).error);
+  it("quien invitó pero ya no es Director vigente no puede (ninguna de las dos): autoridad vigente, no histórica", async () => {
+    // Un Director de X que pudo haber invitado; al degradarlo a Ejecutivo pierde
+    // la autoridad, aunque siga siendo invitado_por de esa invitación.
+    const u = await reg.crearUsuario({ sucursalId: sucX1, rol: "DIRECTOR_REGIONAL", jefeId: null });
+    const sesion = await iniciarSesionConFactor(u.correo, u.contrasena, admin);
+    for (const fn of funciones) expect((await puede(sesion, fn, orgX)).data).toBe(true);
+    expect((await admin.from("usuarios").update({ rol: "EJECUTIVO" }).eq("id", u.id)).error).toBeNull();
+    for (const fn of funciones) expect((await puede(sesion, fn, orgX)).data).toBe(false);
   });
 });
 
@@ -872,6 +882,7 @@ describe("Catálogo de R4", () => {
     "desactivar_cuenta",
     "modificar_cuenta",
     "puede_cancelar_invitacion",
+    "puede_reenviar_invitacion",
     "reactivar_cuenta",
     "registrar_cuenta",
     "solicitar_alta_director",

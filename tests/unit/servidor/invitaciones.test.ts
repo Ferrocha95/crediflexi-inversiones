@@ -23,6 +23,7 @@ const ALTA = { invitado_por: "u-1", organizacion_id: "o-1", sucursal_id: "s-1" }
 // Cuenta recién invitada por esta llamada: sin amarre, sin confirmar, sin inicio.
 const usuarioFresco = (id = "auth-9") => ({
   id,
+  email: "invitada@rls.test",
   app_metadata: { provider: "email", providers: ["email"] },
   email_confirmed_at: null,
   last_sign_in_at: null,
@@ -149,9 +150,14 @@ describe("revisarInvitacionPendiente", () => {
     ...extra,
   });
 
-  it("devuelve el amarre si la cuenta sigue invitada y sin usar", async () => {
+  it("devuelve el amarre y el correo si la cuenta sigue invitada y sin usar", async () => {
     getUserById.mockResolvedValue({ data: { user: conAmarre() }, error: null });
-    expect(await revisarInvitacionPendiente("auth-9")).toEqual({ ok: true, alta: ALTA });
+    expect(await revisarInvitacionPendiente("auth-9")).toEqual({ ok: true, alta: ALTA, correo: "invitada@rls.test" });
+  });
+
+  it("ok:false si la cuenta no trae correo", async () => {
+    getUserById.mockResolvedValue({ data: { user: conAmarre({ email: null }) }, error: null });
+    expect(await revisarInvitacionPendiente("x")).toEqual({ ok: false });
   });
 
   it("ok:false si la cuenta no existe", async () => {
