@@ -13,6 +13,8 @@ export interface UsuarioSesion {
   readonly nombre: string;
   readonly rol: Rol;
   readonly sucursal: { readonly id: string; readonly nombre: string };
+  /** La bandera Sistemas (administra cuentas de toda la empresa). Decide, junto con el rol, quién ve /cuentas (R6). */
+  readonly sistemas: boolean;
 }
 
 export type Sesion =
@@ -42,13 +44,13 @@ export async function leerUsuario(cliente: Cliente, authId: string): Promise<Usu
   const { data, error } = await cliente
     .from("usuarios")
     // Con la llave explícita: sucursales también se relaciona con usuarios por creado_por.
-    .select("id, nombre, rol, sucursal:sucursales!usuarios_sucursal_id_fkey(id, nombre)")
+    .select("id, nombre, rol, sistemas, sucursal:sucursales!usuarios_sucursal_id_fkey(id, nombre)")
     .eq("auth_id", authId)
     .maybeSingle();
   if (error) throw new Error(MENSAJE_ERROR_LECTURA);
   if (!data) return null;
   const fila = data as unknown as Omit<UsuarioSesion, "authId">;
-  return { id: fila.id, authId, nombre: fila.nombre, rol: fila.rol, sucursal: fila.sucursal };
+  return { id: fila.id, authId, nombre: fila.nombre, rol: fila.rol, sucursal: fila.sucursal, sistemas: fila.sistemas };
 }
 
 /**

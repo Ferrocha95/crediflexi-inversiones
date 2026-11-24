@@ -48,6 +48,7 @@ const FILA = {
   nombre: "Ejecutiva Sintética Uno",
   rol: "EJECUTIVO",
   sucursal: { id: "00000000-0000-4000-8000-0000000000cc", nombre: "Sucursal Ficticia Norte" },
+  sistemas: false,
 };
 
 beforeEach(() => {
@@ -63,7 +64,7 @@ describe("usuarioActual", () => {
     expect(await usuarioActual()).toBeNull();
   });
 
-  it("con sesión y usuario activo devuelve nombre, rol y sucursal", async () => {
+  it("con sesión y usuario activo devuelve nombre, rol, sucursal y la bandera sistemas", async () => {
     estado.claims = { sub: SUB, aal: "aal2" };
     estado.fila = FILA;
     expect(await usuarioActual()).toEqual({
@@ -72,8 +73,17 @@ describe("usuarioActual", () => {
       nombre: FILA.nombre,
       rol: "EJECUTIVO",
       sucursal: FILA.sucursal,
+      sistemas: false,
     });
     expect(estado.filtro).toEqual(["usuarios", "auth_id", SUB]);
+  });
+
+  it("expone la bandera sistemas y la pide en el select", async () => {
+    estado.claims = { sub: SUB, aal: "aal2" };
+    estado.fila = { ...FILA, sistemas: true };
+    const u = await usuarioActual();
+    expect(u?.sistemas).toBe(true);
+    expect(estado.seleccion).toMatch(/\bsistemas\b/);
   });
 
   it("la sucursal se pide por la llave usuarios_sucursal_id_fkey (hay otra relación con sucursales: creado_por)", async () => {
