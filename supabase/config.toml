@@ -252,10 +252,13 @@ otp_expiry = 86400
 # admin_email = "admin@email.com"
 # sender_name = "Admin"
 
-# Uncomment to customize email template
-# [auth.email.template.invite]
-# subject = "You have been invited"
-# content_path = "./supabase/templates/invite.html"
+# Plantilla del correo de invitación (R5e). Usa {{ .TokenHash }} y type=invite para
+# llevar a /acceso/invitacion, donde la persona pone su contraseña; el enlace no se
+# verifica al abrirlo (no lo gasta un escáner de correo). En la nube, reflejar esta
+# plantilla en el panel.
+[auth.email.template.invite]
+subject = "Activa tu cuenta de Crediflexi"
+content_path = "./supabase/templates/invite.html"
 
 # Uncomment to customize notification email template
 # [auth.email.notification.password_changed]
