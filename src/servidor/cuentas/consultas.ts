@@ -13,6 +13,54 @@ type Cliente = Awaited<ReturnType<typeof crearClienteServidor>>;
 export const MENSAJE_SUCURSAL_DESCONOCIDA =
   "No se encontró la sucursal del alta. Vuelve a intentar en unos minutos; si sigue igual, avisa a quien administra el sistema.";
 
+export const MENSAJE_ERROR_LISTA_CUENTAS =
+  "No se pudo leer la lista de cuentas. Vuelve a intentar en unos minutos; si sigue igual, avisa a quien administra el sistema.";
+
+/** Una cuenta para la lista de /cuentas (R6). La sucursal como nombre; sin correo (vive en Auth). */
+export interface CuentaResumen {
+  readonly id: string;
+  readonly nombre: string;
+  readonly rol: string;
+  readonly sucursal: string;
+  readonly activo: boolean;
+  readonly sistemas: boolean;
+  readonly nivel: string | null;
+}
+
+/**
+ * Lista las cuentas que la sesión de quien llama puede ver (RLS: un Director las de
+ * su organización, Sistemas todas), ordenadas por nombre. Solo lectura, sin reglas
+ * nuevas: la autorización de escritura vive en las funciones de la base.
+ */
+export async function listarCuentas(cliente: Cliente): Promise<{ ok: true; cuentas: CuentaResumen[] } | { ok: false; mensaje: string }> {
+  const { data, error } = await cliente
+    .from("usuarios")
+    .select("id, nombre, rol, activo, sistemas, nivel_comision, sucursal:sucursales!usuarios_sucursal_id_fkey(nombre)")
+    .order("nombre");
+  if (error) return { ok: false, mensaje: MENSAJE_ERROR_LISTA_CUENTAS };
+  const filas = (data ?? []) as unknown as {
+    id: string;
+    nombre: string;
+    rol: string;
+    activo: boolean;
+    sistemas: boolean;
+    nivel_comision: string | null;
+    sucursal: { nombre: string } | null;
+  }[];
+  return {
+    ok: true,
+    cuentas: filas.map((f) => ({
+      id: f.id,
+      nombre: f.nombre,
+      rol: f.rol,
+      sucursal: f.sucursal?.nombre ?? "",
+      activo: f.activo,
+      sistemas: f.sistemas,
+      nivel: f.nivel_comision,
+    })),
+  };
+}
+
 export interface ArgsValidar {
   readonly correo: string;
   readonly rol: string;
