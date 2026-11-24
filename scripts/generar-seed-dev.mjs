@@ -39,7 +39,7 @@ const ROL_LEGIBLE = { DIRECTOR_REGIONAL: "Director regional", GERENTE: "Gerente"
 // se usa siempre el mismo código de la app de autenticación. Solo Supabase
 // local (el secreto queda en texto plano, como lo guarda Auth sin cifrado). En
 // producción NUNCA se siembra: cada persona inscribe su propio factor.
-const DEMO_TOTP = { director: "6I5C73BK2IQNRM3H572WZ6B7T3SOMLJN" };
+export const DEMO_TOTP = { director: "6I5C73BK2IQNRM3H572WZ6B7T3SOMLJN" };
 
 const idAuth = (n) => `0000d000-0000-4000-8000-0000000001${String(n).padStart(2, "0")}`;
 const idUsuario = (n) => `0000d000-0000-4000-8000-0000000002${String(n).padStart(2, "0")}`;

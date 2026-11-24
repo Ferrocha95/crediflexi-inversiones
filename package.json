@@ -13,6 +13,7 @@
     "db:status": "supabase status",
     "usuarios:sinteticos": "node scripts/crear-usuarios-sinteticos.mjs",
     "seed:dev": "node scripts/generar-seed-dev.mjs",
+    "codigo:dev": "node scripts/codigo-demo.mjs",
     "respaldo": "node scripts/respaldo.mjs",
     "respaldo:probar": "node scripts/probar-restauracion.mjs",
     "test": "vitest run",
