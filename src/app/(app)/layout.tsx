@@ -10,10 +10,10 @@ import { exigirUsuario } from "../../servidor/sesion";
  * marco lleva la franja del entorno de prueba.
  */
 export default async function LayoutApp({ children }: LayoutProps<"/">) {
-  const { nombre, rol, sucursal } = await exigirUsuario();
+  const { nombre, rol, sucursal, sistemas } = await exigirUsuario();
   const aviso = await leerAvisoEntorno();
   return (
-    <Marco usuario={{ nombre, rol, sucursal: sucursal.nombre }} aviso={aviso}>
+    <Marco usuario={{ nombre, rol, sucursal: sucursal.nombre, sistemas }} aviso={aviso}>
       {children}
     </Marco>
   );

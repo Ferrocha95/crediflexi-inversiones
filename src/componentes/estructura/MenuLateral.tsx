@@ -5,7 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
-import { DESTINOS, esDestinoActual } from "./navegacion";
+import { destinosVisibles, esDestinoActual } from "./navegacion";
 import { TEXTOS_ESTRUCTURA as T } from "./textos";
 import { BloqueUsuario, type UsuarioMenu } from "./Usuario";
 
@@ -70,7 +70,7 @@ export function MenuLateral({ usuario }: { readonly usuario: UsuarioMenu }) {
 
       <nav aria-label={T.navegacionPrincipal} className="flex-1">
         <ul className="flex flex-col gap-1">
-          {DESTINOS.map((d) => {
+          {destinosVisibles(usuario).map((d) => {
             const activo = d.disponible && esDestinoActual(d.ruta, actual);
             const base =
               "relative flex min-h-11 w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left font-semibold transition-colors duration-150";

@@ -11,6 +11,8 @@ export interface UsuarioMenu {
   readonly nombre: string;
   readonly rol: RolUsuario;
   readonly sucursal: string;
+  /** La bandera Sistemas: decide, con el rol, si el menú muestra «Cuentas» (R6). */
+  readonly sistemas: boolean;
 }
 
 const ROLES: Record<RolUsuario, string> = {

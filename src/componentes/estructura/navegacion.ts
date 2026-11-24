@@ -1,4 +1,4 @@
-import { CalendarDays, Calculator, HandCoins, Kanban, Library, Target, TrendingUp, Wallet, type LucideIcon } from "lucide-react";
+import { CalendarDays, Calculator, HandCoins, Kanban, Library, Target, TrendingUp, UserCog, Wallet, type LucideIcon } from "lucide-react";
 
 export interface Destino {
   readonly ruta: string;
@@ -21,6 +21,24 @@ export const DESTINOS: readonly Destino[] = [
   { ruta: "/cartera", etiqueta: "Cartera", corta: "Cartera", Icono: Wallet, disponible: false },
   { ruta: "/biblioteca", etiqueta: "Biblioteca", corta: "Biblioteca", Icono: Library, disponible: true },
 ];
+
+/**
+ * Destino de administración de cuentas (R6). No va en DESTINOS: solo lo ven quienes
+ * pueden administrar (un Director Regional o alguien con la bandera Sistemas), y se
+ * agrega con destinosVisibles. La base ya rechaza a cualquier otro en cada función;
+ * esto es solo para el menú.
+ */
+export const DESTINO_CUENTAS: Destino = { ruta: "/cuentas", etiqueta: "Cuentas", corta: "Cuentas", Icono: UserCog, disponible: true };
+
+/** Quién puede administrar cuentas: un Director Regional o alguien con la bandera Sistemas. */
+export function puedeAdministrarCuentas(usuario: { readonly rol: string; readonly sistemas: boolean }): boolean {
+  return usuario.rol === "DIRECTOR_REGIONAL" || usuario.sistemas;
+}
+
+/** Los destinos del menú para este usuario: los de siempre y, si puede administrar, /cuentas al final. */
+export function destinosVisibles(usuario: { readonly rol: string; readonly sistemas: boolean }): readonly Destino[] {
+  return puedeAdministrarCuentas(usuario) ? [...DESTINOS, DESTINO_CUENTAS] : DESTINOS;
+}
 
 /** Cuántos destinos caben en la barra inferior del celular; el resto va en "Más". */
 export const EN_BARRA = 4;

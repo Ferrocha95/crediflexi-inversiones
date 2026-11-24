@@ -13,7 +13,7 @@ const { BloqueUsuario, EncabezadoUsuario, rolLegible, salirDeLaSesion } = await 
 
 const leer = (f: string) => readFileSync(path.join(process.cwd(), f), "utf8");
 
-const USUARIO = { nombre: "Gerente Sintética Dos", rol: "GERENTE" as const, sucursal: "Sucursal Ficticia Centro" };
+const USUARIO = { nombre: "Gerente Sintética Dos", rol: "GERENTE" as const, sucursal: "Sucursal Ficticia Centro", sistemas: false };
 
 describe("rolLegible", () => {
   it.each([

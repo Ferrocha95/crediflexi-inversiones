@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { Dialogo } from "../ui/Dialogo";
-import { DESTINOS, EN_BARRA, esDestinoActual, type Destino } from "./navegacion";
+import { destinosVisibles, EN_BARRA, esDestinoActual, type Destino } from "./navegacion";
 import { TEXTOS_ESTRUCTURA as T } from "./textos";
 import { BloqueUsuario, type UsuarioMenu } from "./Usuario";
 
@@ -72,8 +72,9 @@ function ItemDestino({ d, actual, enLista, alNavegar }: { d: Destino; actual: st
 export function BarraInferior({ usuario }: { readonly usuario: UsuarioMenu }) {
   const actual = usePathname();
   const [abierto, setAbierto] = useState(false);
-  const visibles = DESTINOS.slice(0, EN_BARRA);
-  const resto = DESTINOS.slice(EN_BARRA);
+  const todos = destinosVisibles(usuario);
+  const visibles = todos.slice(0, EN_BARRA);
+  const resto = todos.slice(EN_BARRA);
   const restoActivo = resto.some((d) => d.disponible && esDestinoActual(d.ruta, actual));
 
   return (
