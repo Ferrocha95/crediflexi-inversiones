@@ -78,6 +78,7 @@ describe("mensajes de falla de la base, neutros", () => {
 // no constantes de mensajes (cada mensaje lo arma quien crea el error).
 const MODULOS = [
   "src/aplicacion/acceso/mensajes.ts",
+  "src/aplicacion/acceso/invitacion.ts",
   "src/aplicacion/biblioteca/reglas.ts",
   "src/aplicacion/pipeline/errores.ts",
   "src/app/(app)/comisiones/textosPantalla.ts",

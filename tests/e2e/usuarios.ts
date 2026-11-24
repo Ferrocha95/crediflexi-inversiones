@@ -110,6 +110,33 @@ export async function crearUsuarioE2E(datos: { correo: string; nombre: string; r
 /** Correo único para un usuario de una sola prueba. */
 export const correoUnico = (prefijo: string) => `${prefijo}.${Date.now()}.${Math.floor(Math.random() * 1e6)}${DOMINIO_E2E}`;
 
+/**
+ * Invita a una persona por correo (R5e): inviteUserByEmail manda el correo real a
+ * Mailpit, con la cuenta invitada y sin confirmar. Además inserta su fila en
+ * public.usuarios, como la dejaría registrar_cuenta de R5d al invitar, para que al
+ * terminar el segundo factor la persona entre a la app. No fija contraseña: eso lo
+ * hace ella al aceptar la invitación.
+ */
+export async function invitarE2E(correo: string, opciones?: { jefeId?: string; rol?: string }): Promise<{ correo: string; authId: string; usuarioId: string }> {
+  const inv = await admin().auth.admin.inviteUserByEmail(correo);
+  if (inv.error || !inv.data.user) falla(`invitar a ${correo}`, inv.error?.message ?? "sin usuario");
+  const authId = inv.data.user.id;
+  const fila = await admin()
+    .from("usuarios")
+    .insert({ auth_id: authId, nombre: "Invitada E2E", rol: opciones?.rol ?? "EJECUTIVO", sucursal_id: await idSucursalE2E(), jefe_id: opciones?.jefeId ?? null })
+    .select("id")
+    .single();
+  if (fila.error) falla(`crear la fila de usuarios de ${correo}`, fila.error.message);
+  return { correo, authId, usuarioId: fila.data.id as string };
+}
+
+/** true si la cuenta invitada ya se activó (confirmó el correo o inició sesión). */
+export async function cuentaConfirmadaE2E(authId: string): Promise<boolean> {
+  const { data, error } = await admin().auth.admin.getUserById(authId);
+  if (error) falla("leer la cuenta invitada E2E", error.message);
+  return data.user?.email_confirmed_at != null || data.user?.last_sign_in_at != null;
+}
+
 export async function desactivarUsuario(usuarioId: string): Promise<void> {
   const { error } = await admin().from("usuarios").update({ activo: false }).eq("id", usuarioId);
   if (error) falla("desactivar el usuario", error.message);
@@ -393,7 +420,7 @@ const hastaSiguientePaso = () => 30_000 - (Date.now() % 30_000) + 500;
  * rechaza el código, por ejemplo porque se acaba de usar ese mismo código al
  * registrar el factor, espera al siguiente paso de 30 s y lo intenta una vez más.
  */
-async function completarSegundoFactor(page: Page, correo: string): Promise<void> {
+export async function completarSegundoFactor(page: Page, correo: string): Promise<void> {
   const registrar = page.getByRole("button", { name: "Generar mi código QR" });
   const campo = page.getByLabel("Código de 6 dígitos");
   await expect(registrar.or(campo)).toBeVisible({ timeout: 20_000 });
