@@ -1,16 +1,16 @@
 # Estado del proyecto — App interna de captación (Crediflexi / Rami Sise)
 
-**Actualizado:** 23 de noviembre de 2026, al cerrar el día con la Red de externos hasta R5d (R4b, R5a a R5d: la escritura de cuentas, el servidor con la llave secreta, el alta por invitación y cancelar); antes, 18 de noviembre de 2026 (etapa E del Sprint 2b completa y Red hasta R4) y 13 de noviembre (al empezar la etapa E). Secciones 0, 3, 4 y 11 con lo verificado en git. **Dueño:** Fernando Rocha (ejecutivo de inversiones).
+**Actualizado:** 24 de noviembre de 2026, al cerrar la Red de externos hasta R5f (R5e la página que acepta la invitación con su plantilla de correo; R5f la autoridad vigente para cancelar/reenviar, el reenvío y la pantalla de enlace vencido). Con esto el servidor y el flujo de invitación (R5) quedan completos; **lo siguiente es R6** (pantallas `/cuentas`). Antes: 23 de noviembre (Red hasta R5d), 18 de noviembre (etapa E del Sprint 2b completa y Red hasta R4) y 13 de noviembre (al empezar la etapa E). Secciones 0, 3, 4 y 11 con lo verificado en git. **Dueño:** Fernando Rocha (ejecutivo de inversiones).
 **Para quién es este documento:** para retomar el trabajo en una conversación nueva sin perder nada. Si algo de aquí contradice lo que ves en el repositorio, manda el repositorio (`git log`, `git status`) y se corrige este archivo.
 
 ## 0. Cómo retomar (primeros pasos en una conversación nueva)
 
 1. Pedirle a Fernando que corra, dentro de `C:\dev\crediflexi` (el prompt debe terminar en `C:\dev\crediflexi>`), estos tres comandos, uno a la vez: `git branch`, `git log --oneline -8` y `git status`.
-2. Verificado con git el 23 de noviembre de 2026:
+2. Verificado con git el 24 de noviembre de 2026:
    - `main` = `origin/main` = `cc3ada7`: trae todo hasta el Sprint 8b (comparativo 0.6).
-   - La rama `sprint-2bE` está **solo en local** (no existe en `origin`), con **32 commits** sobre `main` hasta `c9452d4` (R5d-2, cancelar invitación). Árbol limpio. **No se ha fusionado ni subido:** eso lo decide Fernando aparte, después de ver el resumen completo.
+   - La rama `sprint-2bE` está **solo en local** (no existe en `origin`), con **45 commits** sobre `main` hasta `2d85d2b` (R5f, pruebas de la pantalla de enlace vencido y del reenvío). Árbol limpio. **No se ha fusionado ni subido:** eso lo decide Fernando aparte, después de ver el resumen completo.
    - Las ramas `sprint-6b` a `sprint-8b` ya están contenidas en `main`.
-3. Lo que sigue es **R5e** de la Red de externos (la página de la invitación y la plantilla de correo; sección 3). `git push`, `git merge`, `git checkout`, `git switch` y `git restore` solo con permiso de Fernando por mensaje.
+3. Lo que sigue es **R6** de la Red de externos (pantallas `/cuentas`: lista, alta, modificar, pasar a externo, desactivar, solicitudes de Director, con los botones de reenviar/cancelar invitación; sección 3). `git push`, `git merge`, `git checkout`, `git switch` y `git restore` solo con permiso de Fernando por mensaje.
 4. Seguir el protocolo de la sección 9.
 
 ## 1. Qué es y para qué sirve
@@ -58,10 +58,13 @@ Respaldo: se hizo un bundle de git (`C:\dev\respaldos\crediflexi-sprint0a.bundle
   - **R5b** (`0eee900`): la llave secreta en un módulo `server-only` (`administrador.ts`), solo para `auth.admin`. Guardias de seguridad ajustados (la llave solo en ese módulo).
   - **R5c** (`d9a22d6`, `ad6c0ca`, `3d5c0a4`): módulo de invitación. `invitar` manda la invitación y escribe el amarre; endurecido para no secuestrar ni borrar cuentas ajenas; reenvío legítimo (misma alta) permitido.
   - **R5d-1** (`69136ee`): orquestación del alta — validar en seco → invitar → registrar → deshacer si registrar falla.
-  - **R5d-2** (`c9452d4`): cancelar una invitación pendiente, con autorización en la base (`puede_cancelar_invitacion`, regla A∪B: Sistemas, o Director de esa organización, o quien la envió) y borrado guardado.
-  - **Pendiente para estos pasos:** la prueba de mutación (como la de R3/R4); las pruebas de oro ya pasan.
-- **Siguiente: R5e** — página `/acceso/invitacion` (no gasta el token al abrirse; contraseña + "Activar mi cuenta" → `verifyOtp({type:'invite'})` → segundo factor), plantilla de invitación en `config.toml` y en el panel de la nube, y la **primera invitación real** por e2e contra Mailpit local. Luego **R5f** (reenvío y enlaces vencidos). Detalle en `paso71-r5-plan.md`.
-  - **H5** (qué ve y qué hace un externo): abierta, va en R7.
+  - **R5d-2** (`c9452d4`): cancelar una invitación pendiente, con autorización en la base y borrado guardado. (En R5f la autorización se rehizo a autoridad vigente.)
+- **Hecho el 24/11/2026, cada paso con su prueba de oro rojo→verde:**
+  - **R5e** (`a73bfa6`, `fcbe07d`, `a196f20`, `e4eabfa`): página `/acceso/invitacion` (no gasta el token al abrirse; contraseña + confirmación → `verifyOtp({type:'invite'})` → `updateUser` → segundo factor en modo registrar), plantilla del correo con `{{ .TokenHash }}` en `config.toml`, y e2e de punta a punta contra Mailpit local. `activarCuenta` con 5 mutaciones MATADAS.
+  - **R5f** (`cb455cc`, `64e0ac2`, `49cc11a`, `73f9472`, `3f3c4cb`, `2d85d2b`): autoridad **vigente** para cancelar y reenviar (helper privado `tiene_autoridad_sobre_invitacion` + envolturas `puede_cancelar_invitacion(uuid)` y `puede_reenviar_invitacion(uuid)`; se quitó la rama "quien invitó" sin autoridad de hoy); `reenviarInvitacion`; y la pantalla de enlace vencido/usado (dos caminos: Entrar o pedir reenvío). Helper con 2 mutaciones MATADAS (cancelar y reenviar).
+  - **Mutación pendiente** (pruebas de oro ya pasan; Fernando decide si va antes de R6 o en el cierre R9): R4b (protección de la bandera en `modificar_cuenta`/`cambiar_a_externo`/`cambiar_patrocinador`), R5a (amarre en `registrar_cuenta`), R5c (`invitar`/deshacer), y la orquestación TS de `cancelarInvitacion`/`reenviarInvitacion` (su autorización en la base sí tiene mutación; la orquestación no).
+- **Siguiente: R6** — pantallas `/cuentas` (lista, alta, modificar, pasar a externo con el momento exacto, desactivar, solicitudes de Director con sus autorizaciones, y los botones de reenviar/cancelar invitación ya construidos). Accesibilidad con axe a 390 y 1280 px. Detalle en `paso71-r6-diseno.md`.
+  - **H5** (qué ve y qué hace un externo): **decidida el 17/11/2026** — el gerente y el director ven al externo y sus prospectos igual que la cadena de mando ya funciona hoy; sin políticas nuevas de lectura. R7 solo construye la pantalla sobre lo que el modelo ya permite.
   - **V7:** confirmar en el panel de la nube que existe `btree_gist` (hoy se usa el plan B, sin la extensión).
   - **En la nube, a mano:** *Email OTP expiration* = 86400 en el panel (pendiente (kkkkkkk)).
   - Las 5 preguntas abiertas del plan (ggggggg): dominio oficial, rol de Sergio en la base real, porcentaje externo-recluta-externo, si un externo vuelve a interno, revisión de compliance.
