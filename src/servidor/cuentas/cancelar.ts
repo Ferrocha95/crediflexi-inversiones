@@ -13,15 +13,17 @@ import { MENSAJE_SIN_SESION } from "./alta";
  *
  * Orden: guardia de host y usuario activo -> leer el amarre de la invitación con
  * el cliente de administrador (solo si sigue pendiente) -> preguntar a la base,
- * con la sesión de quien llama, si puede cancelarla (regla A∪B del 23/11/2026) ->
- * si sí, borrado guardado. La autorización va SIEMPRE antes del borrado.
+ * con la sesión de quien llama, si puede cancelarla por su AUTORIDAD VIGENTE
+ * (puede_cancelar_invitacion: Sistemas, o Director de esa organización ahora;
+ * R5f, 24/11/2026) -> si sí, borrado guardado. La autorización va SIEMPRE antes
+ * del borrado.
  */
 
 export const MENSAJE_NO_PENDIENTE =
   "No hay una invitación pendiente para cancelar, o la persona ya la aceptó. Actualiza la lista de invitaciones.";
 
 export const MENSAJE_SIN_PERMISO_CANCELAR =
-  "No puedes cancelar esta invitación: solo quien la envió, un Director de esa organización o alguien con la bandera Sistemas.";
+  "No puedes cancelar esta invitación: solo un Director de esa organización o alguien con la bandera Sistemas.";
 
 export type CancelacionResultado = { readonly ok: true } | { readonly ok: false; readonly mensaje: string };
 
@@ -37,7 +39,6 @@ export async function cancelarInvitacion(authId: string): Promise<CancelacionRes
   const cliente = await crearClienteServidor();
   const permiso = await cliente.rpc("puede_cancelar_invitacion", {
     p_organizacion: invitacion.alta.organizacion_id,
-    p_invitado_por: invitacion.alta.invitado_por,
   });
   if (permiso.error) return { ok: false, mensaje: permiso.error.message };
   if (permiso.data !== true) return { ok: false, mensaje: MENSAJE_SIN_PERMISO_CANCELAR };
