@@ -130,6 +130,17 @@ export async function invitarE2E(correo: string, opciones?: { jefeId?: string; r
   return { correo, authId, usuarioId: fila.data.id as string };
 }
 
+/**
+ * Reenvía la invitación a `correo` (lo que hace reenviarInvitacion vía invitar):
+ * inviteUserByEmail a una cuenta invitada sin confirmar genera un token nuevo,
+ * invalida el anterior y manda otro correo. Devuelve el authId (el mismo).
+ */
+export async function reinvitarE2E(correo: string): Promise<string> {
+  const inv = await admin().auth.admin.inviteUserByEmail(correo);
+  if (inv.error || !inv.data.user) falla(`reenviar la invitación a ${correo}`, inv.error?.message ?? "sin usuario");
+  return inv.data.user.id;
+}
+
 /** true si la cuenta invitada ya se activó (confirmó el correo o inició sesión). */
 export async function cuentaConfirmadaE2E(authId: string): Promise<boolean> {
   const { data, error } = await admin().auth.admin.getUserById(authId);

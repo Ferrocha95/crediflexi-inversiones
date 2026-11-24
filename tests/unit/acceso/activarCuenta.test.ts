@@ -71,21 +71,22 @@ describe("activarCuenta", () => {
     expect(estado.llamadas).toEqual([]);
   });
 
-  it("con type que no es invite no verifica nada: enlace inválido", async () => {
+  it("con type que no es invite no verifica nada: enlace inválido (estado terminal)", async () => {
     const r = await activarCuenta({ error: null }, formulario({ ...DATOS, type: "recovery" }));
-    expect(r.error).toBe(MENSAJES_INVITACION.enlaceInvalido);
+    expect(r).toEqual({ error: MENSAJES_INVITACION.enlaceInvalido, terminal: true });
     expect(estado.llamadas).toEqual([]);
   });
 
-  it("con token_hash de forma inválida no verifica nada: enlace inválido", async () => {
+  it("con token_hash de forma inválida no verifica nada: enlace inválido (estado terminal)", async () => {
     const r = await activarCuenta({ error: null }, formulario({ ...DATOS, token_hash: "corto" }));
-    expect(r.error).toBe(MENSAJES_INVITACION.enlaceInvalido);
+    expect(r).toEqual({ error: MENSAJES_INVITACION.enlaceInvalido, terminal: true });
     expect(estado.llamadas).toEqual([]);
   });
 
-  it("con contraseña inválida no verifica nada: lo dice", async () => {
+  it("con contraseña inválida no verifica nada, y NO es terminal (se puede corregir)", async () => {
     const r = await activarCuenta({ error: null }, formulario({ ...DATOS, contrasena: "corta", confirmacion: "corta" }));
     expect(r.error).toBe(MENSAJES_INVITACION.contrasenaCorta);
+    expect(r.terminal).toBeFalsy();
     expect(estado.llamadas).toEqual([]);
   });
 
@@ -100,17 +101,26 @@ describe("activarCuenta", () => {
     expect(estado.llamadas).toEqual(["verifyOtp", "updateUser"]);
   });
 
-  it("si verifyOtp falla, no fija contraseña ni cierra sesión (no hubo sesión): enlace vencido", async () => {
+  it("si verifyOtp falla, no fija contraseña ni cierra sesión (no hubo sesión): enlace vencido (terminal)", async () => {
     estado.errorVerify = { code: "otp_expired", status: 403 };
     const r = await activarCuenta({ error: null }, formulario(DATOS));
-    expect(r.error).toBe(MENSAJES_INVITACION.enlaceVencido);
+    expect(r).toEqual({ error: MENSAJES_INVITACION.enlaceVencido, terminal: true });
     expect(estado.llamadas).toEqual(["verifyOtp"]);
   });
 
-  it("si updateUser falla, cierra la sesión y no redirige (no deja sesión a medias)", async () => {
+  it("si verifyOtp falla por servicio caído (sinServicio), NO es terminal: se puede reintentar con el mismo enlace", async () => {
+    estado.errorVerify = { status: 503 };
+    const r = await activarCuenta({ error: null }, formulario(DATOS));
+    expect(r.error).toBe(MENSAJES_INVITACION.sinServicio);
+    expect(r.terminal).toBeFalsy();
+    expect(estado.llamadas).toEqual(["verifyOtp"]);
+  });
+
+  it("si updateUser falla, cierra la sesión y no redirige (no deja sesión a medias); NO es terminal", async () => {
     estado.errorUpdate = { status: 400 };
     const r = await activarCuenta({ error: null }, formulario(DATOS));
     expect(r.error).toBe(MENSAJES_INVITACION.noSePudo);
+    expect(r.terminal).toBeFalsy();
     expect(estado.llamadas).toEqual(["verifyOtp", "updateUser", "signOut"]);
   });
 

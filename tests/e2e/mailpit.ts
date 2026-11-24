@@ -29,17 +29,22 @@ async function ultimoMensaje(correo: string): Promise<string | null> {
  * `pathname + search` del enlace `/acceso/invitacion?...` (así `page.goto` usa el
  * baseURL del server de prueba, 3200, y no el `:3000` que arma el correo con el
  * site_url de config.toml). El token_hash no depende de la URL, así que es seguro.
+ *
+ * Con `distintoDe`, espera hasta que el enlace más reciente sea DIFERENTE a ese
+ * (para el reenvío: el correo nuevo trae otro token_hash).
  */
-export async function rutaInvitacion(correo: string, timeoutMs = 25_000): Promise<string> {
+export async function rutaInvitacion(correo: string, opciones: { timeoutMs?: number; distintoDe?: string } = {}): Promise<string> {
+  const { timeoutMs = 25_000, distintoDe } = opciones;
   const limite = Date.now() + timeoutMs;
   for (;;) {
     const cuerpo = await ultimoMensaje(correo);
     const enlace = cuerpo?.match(/https?:\/\/[^"'\s]*\/acceso\/invitacion[^"'\s]*/)?.[0];
     if (enlace !== undefined) {
       const url = new URL(decodificarHtml(enlace));
-      return `${url.pathname}${url.search}`;
+      const ruta = `${url.pathname}${url.search}`;
+      if (ruta !== distintoDe) return ruta;
     }
-    if (Date.now() > limite) throw new Error(`No llegó a Mailpit el correo de invitación para ${correo} con un enlace a /acceso/invitacion.`);
+    if (Date.now() > limite) throw new Error(`No llegó a Mailpit un correo de invitación para ${correo} con un enlace a /acceso/invitacion${distintoDe ? " distinto al anterior" : ""}.`);
     await new Promise((s) => setTimeout(s, 500));
   }
 }
