@@ -28,7 +28,10 @@ export const DESTINOS: readonly Destino[] = [
  * agrega con destinosVisibles. La base ya rechaza a cualquier otro en cada función;
  * esto es solo para el menú.
  */
-export const DESTINO_CUENTAS: Destino = { ruta: "/cuentas", etiqueta: "Cuentas", corta: "Cuentas", Icono: UserCog, disponible: true };
+// disponible: false hasta que exista la página /cuentas (R6a). Mientras tanto el
+// menú lo muestra como "Próximamente" y no navega, para no enlazar a una ruta que
+// aún devuelve 404.
+export const DESTINO_CUENTAS: Destino = { ruta: "/cuentas", etiqueta: "Cuentas", corta: "Cuentas", Icono: UserCog, disponible: false };
 
 /** Quién puede administrar cuentas: un Director Regional o alguien con la bandera Sistemas. */
 export function puedeAdministrarCuentas(usuario: { readonly rol: string; readonly sistemas: boolean }): boolean {
