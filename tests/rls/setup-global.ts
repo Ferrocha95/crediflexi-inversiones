@@ -269,6 +269,7 @@ async function crearDatos(
         sucursal_id: idsSucursales[u.sucursal],
         jefe_id: u.jefe ? idsUsuarios[u.jefe] : null,
         activo: u.activo,
+        sistemas: u.sistemas ?? false,
       })
       .select("id")
       .single();

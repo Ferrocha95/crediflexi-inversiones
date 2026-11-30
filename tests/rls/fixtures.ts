@@ -16,6 +16,7 @@ export type ClaveUsuario =
   | "E3"
   | "E5"
   | "E6"
+  | "S1"
   | "D2"
   | "E4";
 
@@ -39,6 +40,8 @@ export interface FixtureUsuario {
   sucursal: ClaveSucursal;
   jefe: ClaveUsuario | null;
   activo: boolean;
+  /** La bandera Sistemas: administra —y, desde R6a, lee— cuentas de todas las organizaciones. */
+  sistemas?: boolean;
 }
 
 export const ORGANIZACIONES: readonly FixtureOrganizacion[] = [
@@ -58,6 +61,8 @@ export const SUCURSALES: readonly FixtureSucursal[] = [
 //   Sucursal 1: D1 (director) -> G1 (gerente) -> E1, E2 y E5 (inactivo)
 //   Sucursal 2: G2 (gerente, bajo D1) -> E3
 //               E6 (ejecutivo de sucursal 2, pero su jefe es G1)
+//   S1 (ejecutivo de sucursal 1, bajo G1) con la bandera Sistemas: lee y
+//      administra cuentas de todas las organizaciones (R6a).
 // Organización B
 //   D2 (director) -> E4
 export const USUARIOS: readonly FixtureUsuario[] = [
@@ -69,6 +74,7 @@ export const USUARIOS: readonly FixtureUsuario[] = [
   { clave: "G2", nombre: "Gerente Dos", rol: "GERENTE", sucursal: "A2", jefe: "D1", activo: true },
   { clave: "E3", nombre: "Ejecutivo Tres", rol: "EJECUTIVO", sucursal: "A2", jefe: "G2", activo: true },
   { clave: "E6", nombre: "Ejecutivo Seis", rol: "EJECUTIVO", sucursal: "A2", jefe: "G1", activo: true },
+  { clave: "S1", nombre: "Sistemas Uno", rol: "EJECUTIVO", sucursal: "A1", jefe: "G1", activo: true, sistemas: true },
   { clave: "D2", nombre: "Director Dos", rol: "DIRECTOR_REGIONAL", sucursal: "B1", jefe: null, activo: true },
   { clave: "E4", nombre: "Ejecutivo Cuatro", rol: "EJECUTIVO", sucursal: "B1", jefe: "D2", activo: true },
 ];

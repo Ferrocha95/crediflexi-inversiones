@@ -39,6 +39,7 @@ alter policy ${POLITICA_USUARIOS} on public.usuarios
       exists (select 1 from privado.usuario_actual() yo where yo.rol = 'DIRECTOR_REGIONAL')
       and privado.sucursal_visible(sucursal_id)
     )
+    or exists (select 1 from privado.usuario_actual() yo where yo.sistemas)
   );`;
 }
 
@@ -584,6 +585,26 @@ $$;`,
       "or false",
     ),
     comprobar: `select position('invited_at is null' in ${definicion("public.registrar_cuenta(uuid, text, public.rol_usuario, uuid, uuid, text, uuid)")}) = 0 as ok`,
+  },
+  // Lectura de cuentas por la bandera Sistemas (migración cuentas_lectura_sistemas, R6a).
+  {
+    id: "55",
+    nombre: "55. La política de usuarios sin la rama de la bandera Sistemas (Sistemas no lee todas las cuentas)",
+    sql: `alter policy ${POLITICA_USUARIOS} on public.usuarios
+            using (
+              id in (select yo.id from privado.usuario_actual() yo)
+              or id in (
+                select privado.subordinados(yo.id) from privado.usuario_actual() yo where yo.rol = 'GERENTE'
+              )
+              or (
+                exists (select 1 from privado.usuario_actual() yo where yo.rol = 'DIRECTOR_REGIONAL')
+                and privado.sucursal_visible(sucursal_id)
+              )
+            );`,
+    // La rama se reconoce por la referencia 'yo.sistemas' en su WHERE; la columna
+    // 'sistemas' sola aparece en la lista de columnas de usuario_actual() de cada rama.
+    comprobar: `select position('yo.sistemas' in qual) = 0 as ok from pg_policies
+                where schemaname = 'public' and tablename = 'usuarios' and policyname = 'usuarios: leer según rol y cadena de mando'`,
   },
 ];
 
