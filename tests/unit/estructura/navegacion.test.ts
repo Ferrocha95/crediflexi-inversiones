@@ -24,9 +24,9 @@ describe("administrar cuentas en el menú (R6)", () => {
     expect(ejecutiva.map((d) => d.ruta)).toEqual(DESTINOS.map((d) => d.ruta));
   });
 
-  it("el destino /cuentas se llama «Cuentas» y sigue en Próximamente hasta que exista la página", () => {
+  it("el destino /cuentas está disponible y se llama «Cuentas»", () => {
     const cuentas = destinosVisibles({ rol: "DIRECTOR_REGIONAL", sistemas: false }).find((d) => d.ruta === "/cuentas");
     expect(cuentas?.etiqueta).toBe("Cuentas");
-    expect(cuentas?.disponible).toBe(false);
+    expect(cuentas?.disponible).toBe(true);
   });
 });

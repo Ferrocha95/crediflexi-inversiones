@@ -153,6 +153,12 @@ export async function desactivarUsuario(usuarioId: string): Promise<void> {
   if (error) falla("desactivar el usuario", error.message);
 }
 
+/** Pone la bandera Sistemas a una cuenta, como en la vida real: por SQL (aquí, el administrador). */
+export async function marcarSistemasE2E(usuarioId: string): Promise<void> {
+  const { error } = await admin().from("usuarios").update({ sistemas: true }).eq("id", usuarioId);
+  if (error) falla("poner la bandera Sistemas", error.message);
+}
+
 /** Prospecto sintético a nombre de un usuario E2E (lo crea el administrador, con el ejecutivo explícito). */
 export async function crearProspectoE2E(datos: {
   ejecutivoId: string;
