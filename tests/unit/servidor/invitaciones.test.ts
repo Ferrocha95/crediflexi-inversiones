@@ -9,12 +9,13 @@ const inviteUserByEmail = vi.fn();
 const updateUserById = vi.fn();
 const deleteUser = vi.fn();
 const getUserById = vi.fn();
+const listUsers = vi.fn();
 
 vi.mock("../../../src/servidor/supabase/administrador", () => ({
-  crearClienteAdministrador: () => ({ auth: { admin: { inviteUserByEmail, updateUserById, deleteUser, getUserById } } }),
+  crearClienteAdministrador: () => ({ auth: { admin: { inviteUserByEmail, updateUserById, deleteUser, getUserById, listUsers } } }),
 }));
 
-const { invitar, borrarInvitacion, revisarInvitacionPendiente, MENSAJE_FALLA_INVITACION, MENSAJE_CORREO_YA_INVITADO } = await import(
+const { invitar, borrarInvitacion, revisarInvitacionPendiente, listarInvitacionesCrudas, MENSAJE_FALLA_INVITACION, MENSAJE_CORREO_YA_INVITADO } = await import(
   "../../../src/servidor/supabase/invitaciones"
 );
 
@@ -30,7 +31,7 @@ const usuarioFresco = (id = "auth-9") => ({
 });
 
 beforeEach(() => {
-  for (const f of [inviteUserByEmail, updateUserById, deleteUser, getUserById]) f.mockReset();
+  for (const f of [inviteUserByEmail, updateUserById, deleteUser, getUserById, listUsers]) f.mockReset();
 });
 
 describe("invitar", () => {
@@ -227,5 +228,47 @@ describe("deshacer (el cierre que devuelve invitar)", () => {
     await r.deshacer();
 
     expect(deleteUser).not.toHaveBeenCalled();
+  });
+});
+
+// listarInvitacionesCrudas (R6b, sub-paso 1): con la llave de administrador,
+// lista las cuentas de Auth INVITADAS y SIN CONFIRMAR que llevan amarre y correo
+// (las invitaciones pendientes), sin tocar ninguna tabla de negocio. El alcance
+// por organización y el enriquecido con nombre/rol van en consultas.ts, no aquí.
+describe("listarInvitacionesCrudas", () => {
+  const pendiente = (extra: Record<string, unknown> = {}) => ({
+    id: "auth-p",
+    email: "pendiente@rls.test",
+    app_metadata: { provider: "email", providers: ["email"], alta: ALTA },
+    email_confirmed_at: null,
+    last_sign_in_at: null,
+    invited_at: "2026-11-20T10:00:00Z",
+    created_at: "2026-11-20T10:00:00Z",
+    ...extra,
+  });
+
+  it("devuelve solo las invitadas sin confirmar, con amarre completo y correo", async () => {
+    listUsers.mockResolvedValue({
+      data: {
+        users: [
+          pendiente(), // válida
+          pendiente({ id: "auth-conf", email_confirmed_at: "2026-11-21T00:00:00Z" }), // ya aceptó
+          pendiente({ id: "auth-sesion", last_sign_in_at: "2026-11-21T00:00:00Z" }), // ya entró
+          pendiente({ id: "auth-sin-amarre", app_metadata: { provider: "email" } }), // sin amarre
+          pendiente({ id: "auth-sin-correo", email: null }), // sin correo
+          pendiente({ id: "auth-amarre-roto", app_metadata: { alta: { invitado_por: "u-1", organizacion_id: "o-1" } } }), // amarre incompleto
+        ],
+      },
+      error: null,
+    });
+
+    const r = await listarInvitacionesCrudas();
+
+    expect(r).toEqual([{ authId: "auth-p", correo: "pendiente@rls.test", alta: ALTA, invitadoEn: "2026-11-20T10:00:00Z" }]);
+  });
+
+  it("sin invitaciones pendientes devuelve una lista vacía", async () => {
+    listUsers.mockResolvedValue({ data: { users: [] }, error: null });
+    expect(await listarInvitacionesCrudas()).toEqual([]);
   });
 });

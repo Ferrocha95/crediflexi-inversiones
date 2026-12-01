@@ -131,3 +131,43 @@ export async function revisarInvitacionPendiente(
 export async function borrarInvitacion(authId: string): Promise<void> {
   await borrarSiSigueInvitada(crearClienteAdministrador(), authId);
 }
+
+/** Una invitación pendiente, en crudo: lo que Auth sabe de ella. */
+export interface InvitacionCruda {
+  readonly authId: string;
+  readonly correo: string;
+  readonly alta: Alta;
+  /** Cuándo se invitó (invited_at; si no, created_at). */
+  readonly invitadoEn: string | null;
+}
+
+/**
+ * Lista las invitaciones pendientes en crudo (R6b): con la llave de
+ * administrador, recorre las cuentas de Auth y se queda con las INVITADAS y SIN
+ * CONFIRMAR que llevan amarre completo y correo. Solo toca Auth; el alcance por
+ * organización y el nombre/rol (de public.usuarios) los pone consultas.ts.
+ */
+export async function listarInvitacionesCrudas(): Promise<InvitacionCruda[]> {
+  const admin = crearClienteAdministrador();
+  const porPagina = 1000;
+  const crudas: InvitacionCruda[] = [];
+  for (let pagina = 1; ; pagina++) {
+    const { data, error } = await admin.auth.admin.listUsers({ page: pagina, perPage: porPagina });
+    if (error) break;
+    const usuarios = data?.users ?? [];
+    for (const usuario of usuarios) {
+      if (cuentaActiva(usuario)) continue;
+      const alta = amarreDe(usuario);
+      if (alta?.invitado_por == null || alta.organizacion_id == null || alta.sucursal_id == null) continue;
+      if (usuario.email == null || usuario.email === "") continue;
+      crudas.push({
+        authId: usuario.id,
+        correo: usuario.email,
+        alta: { invitado_por: alta.invitado_por, organizacion_id: alta.organizacion_id, sucursal_id: alta.sucursal_id },
+        invitadoEn: (usuario as { invited_at?: string | null }).invited_at ?? usuario.created_at ?? null,
+      });
+    }
+    if (usuarios.length < porPagina) break;
+  }
+  return crudas;
+}

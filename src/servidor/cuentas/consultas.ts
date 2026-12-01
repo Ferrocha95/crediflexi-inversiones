@@ -1,4 +1,5 @@
 import "server-only";
+import { listarInvitacionesCrudas } from "../supabase/invitaciones";
 import type { crearClienteServidor } from "../supabase/servidor";
 
 /**
@@ -15,6 +16,12 @@ export const MENSAJE_SUCURSAL_DESCONOCIDA =
 
 export const MENSAJE_ERROR_LISTA_CUENTAS =
   "No se pudo leer la lista de cuentas. Vuelve a intentar en unos minutos; si sigue igual, avisa a quien administra el sistema.";
+
+export const MENSAJE_ERROR_CANDIDATOS =
+  "No se pudo leer la lista de posibles jefes o patrocinadores. Vuelve a intentar en unos minutos; si sigue igual, avisa a quien administra el sistema.";
+
+export const MENSAJE_ERROR_INVITACIONES =
+  "No se pudo leer la lista de invitaciones pendientes. Vuelve a intentar en unos minutos; si sigue igual, avisa a quien administra el sistema.";
 
 /** Una cuenta para la lista de /cuentas (R6). La sucursal como nombre; sin correo (vive en Auth). */
 export interface CuentaResumen {
@@ -58,6 +65,118 @@ export async function listarCuentas(cliente: Cliente): Promise<{ ok: true; cuent
       sistemas: f.sistemas,
       nivel: f.nivel_comision,
     })),
+  };
+}
+
+/** Un posible jefe o patrocinador para el formulario de alta (R6b). */
+export interface CandidatoAlta {
+  readonly id: string;
+  readonly nombre: string;
+  readonly rol: string;
+  readonly organizacionId: string;
+  readonly puedeSerJefe: boolean;
+  readonly puedeSerPatrocinador: boolean;
+}
+
+/**
+ * Arma la lista de posibles jefes y patrocinadores para el alta (R6b), sobre el
+ * conjunto que la RLS de usuarios ya dejó ver a quien administra. No agrega
+ * reglas de producto: aplica EXACTAMENTE lo que exige la base, por candidato:
+ *   - puedeSerJefe (de un interno): cuenta activa que no sea externo.
+ *   - puedeSerPatrocinador (de un externo, N4): cuenta activa que sea interno, o
+ *     externo patrocinado por un interno (red de UN nivel). Se EXCLUYE al externo
+ *     patrocinado por otro externo.
+ * El formulario filtra por la organización del nuevo usuario con organizacionId.
+ */
+export async function listarCandidatosAlta(
+  cliente: Cliente,
+): Promise<{ ok: true; candidatos: CandidatoAlta[] } | { ok: false; mensaje: string }> {
+  const { data, error } = await cliente
+    .from("usuarios")
+    .select("id, nombre, rol, activo, jefe_id, sucursal:sucursales!usuarios_sucursal_id_fkey(organizacion_id)")
+    .order("nombre");
+  if (error) return { ok: false, mensaje: MENSAJE_ERROR_CANDIDATOS };
+  const filas = (data ?? []) as unknown as {
+    id: string;
+    nombre: string;
+    rol: string;
+    activo: boolean;
+    jefe_id: string | null;
+    sucursal: { organizacion_id: string } | null;
+  }[];
+  const rolPorId = new Map(filas.map((f) => [f.id, f.rol]));
+  const candidatos = filas.map((f) => {
+    const noExterno = f.rol !== "EXTERNO";
+    const rolDelJefe = f.jefe_id != null ? rolPorId.get(f.jefe_id) : undefined;
+    const jefeEsInterno = rolDelJefe !== undefined && rolDelJefe !== "EXTERNO";
+    return {
+      id: f.id,
+      nombre: f.nombre,
+      rol: f.rol,
+      organizacionId: f.sucursal?.organizacion_id ?? "",
+      puedeSerJefe: f.activo && noExterno,
+      puedeSerPatrocinador: f.activo && (noExterno || jefeEsInterno),
+    };
+  });
+  return { ok: true, candidatos };
+}
+
+/** El alcance de quien mira las invitaciones (Director su organización; Sistemas todas). */
+export interface Alcance {
+  readonly sistemas: boolean;
+  readonly organizacionId: string | null;
+}
+
+/** Una invitación pendiente para la lista de /cuentas (R6b). */
+export interface InvitacionPendiente {
+  readonly authId: string;
+  readonly correo: string;
+  readonly nombre: string | null;
+  readonly rol: string | null;
+  readonly sucursalId: string;
+  readonly organizacionId: string;
+  readonly invitadoEn: string | null;
+}
+
+/**
+ * Lista las invitaciones pendientes (R6b): junta las crudas de Auth con el
+ * alcance de quien mira (un Director solo su organización; Sistemas todas) y el
+ * nombre/rol de la fila de public.usuarios, leída con la sesión de quien
+ * administra (RLS). No muestra pendientes de otra organización.
+ */
+export async function listarInvitacionesPendientes(
+  cliente: Cliente,
+  alcance: Alcance,
+): Promise<{ ok: true; invitaciones: InvitacionPendiente[] } | { ok: false; mensaje: string }> {
+  const crudas = await listarInvitacionesCrudas();
+  const enAlcance = alcance.sistemas ? crudas : crudas.filter((c) => c.alta.organizacion_id === alcance.organizacionId);
+  if (enAlcance.length === 0) return { ok: true, invitaciones: [] };
+
+  const { data, error } = await cliente
+    .from("usuarios")
+    .select("auth_id, nombre, rol")
+    .in(
+      "auth_id",
+      enAlcance.map((c) => c.authId),
+    );
+  if (error) return { ok: false, mensaje: MENSAJE_ERROR_INVITACIONES };
+  const filas = (data ?? []) as unknown as { auth_id: string; nombre: string; rol: string }[];
+  const porAuth = new Map(filas.map((f) => [f.auth_id, f]));
+
+  return {
+    ok: true,
+    invitaciones: enAlcance.map((c) => {
+      const fila = porAuth.get(c.authId);
+      return {
+        authId: c.authId,
+        correo: c.correo,
+        nombre: fila?.nombre ?? null,
+        rol: fila?.rol ?? null,
+        sucursalId: c.alta.sucursal_id,
+        organizacionId: c.alta.organizacion_id,
+        invitadoEn: c.invitadoEn,
+      };
+    }),
   };
 }
 

@@ -606,6 +606,25 @@ $$;`,
     comprobar: `select position('yo.sistemas' in qual) = 0 as ok from pg_policies
                 where schemaname = 'public' and tablename = 'usuarios' and policyname = 'usuarios: leer según rol y cadena de mando'`,
   },
+  // Selector de sucursales del alta por la bandera Sistemas (R6b, sub-paso 1).
+  // Se reemplaza la función entera por una sin la rama Sistemas, en vez de un
+  // fragmento, porque pg_get_functiondef reimprime el cuerpo de una función SQL.
+  {
+    id: "56",
+    nombre: "56. sucursales_para_alta sin la rama Sistemas (Sistemas no ve sucursales de otras organizaciones)",
+    sql: `create or replace function public.sucursales_para_alta()
+            returns table (id uuid, nombre text, organizacion_id uuid)
+            language sql stable security definer set search_path = ''
+            as $cuerpo$
+              select s.id, s.nombre, s.organizacion_id
+              from privado.exigir_administrador() yo
+              join public.sucursales mia on mia.id = yo.sucursal_id
+              cross join public.sucursales s
+              where s.organizacion_id = mia.organizacion_id
+              order by s.nombre;
+            $cuerpo$;`,
+    comprobar: `select position('yo.sistemas' in ${definicion("public.sucursales_para_alta()")}) = 0 as ok`,
+  },
 ];
 
 // Estado normal esperado después de db:reset.
