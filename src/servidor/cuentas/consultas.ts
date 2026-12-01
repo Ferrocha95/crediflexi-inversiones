@@ -20,6 +20,9 @@ export const MENSAJE_ERROR_LISTA_CUENTAS =
 export const MENSAJE_ERROR_CANDIDATOS =
   "No se pudo leer la lista de posibles jefes o patrocinadores. Vuelve a intentar en unos minutos; si sigue igual, avisa a quien administra el sistema.";
 
+export const MENSAJE_ERROR_SUCURSALES =
+  "No se pudo leer la lista de sucursales. Vuelve a intentar en unos minutos; si sigue igual, avisa a quien administra el sistema.";
+
 export const MENSAJE_ERROR_INVITACIONES =
   "No se pudo leer la lista de invitaciones pendientes. Vuelve a intentar en unos minutos; si sigue igual, avisa a quien administra el sistema.";
 
@@ -65,6 +68,32 @@ export async function listarCuentas(cliente: Cliente): Promise<{ ok: true; cuent
       sistemas: f.sistemas,
       nivel: f.nivel_comision,
     })),
+  };
+}
+
+/** Una sucursal para el selector del alta (R6b). */
+export interface SucursalParaAlta {
+  readonly id: string;
+  readonly nombre: string;
+  readonly organizacionId: string;
+}
+
+/**
+ * Sucursales que quien administra puede usar en el alta (R6b): envoltura fina
+ * sobre la RPC security definer `sucursales_para_alta`, que ya aplica el alcance
+ * (Sistemas todas; Director su organización) y rechaza a quien no administra.
+ * Cada opción lleva `organizacionId` para filtrar los candidatos por la
+ * organización de la sucursal elegida.
+ */
+export async function listarSucursalesParaAlta(
+  cliente: Cliente,
+): Promise<{ ok: true; sucursales: SucursalParaAlta[] } | { ok: false; mensaje: string }> {
+  const { data, error } = await cliente.rpc("sucursales_para_alta");
+  if (error) return { ok: false, mensaje: MENSAJE_ERROR_SUCURSALES };
+  const filas = (data ?? []) as unknown as { id: string; nombre: string; organizacion_id: string }[];
+  return {
+    ok: true,
+    sucursales: filas.map((f) => ({ id: f.id, nombre: f.nombre, organizacionId: f.organizacion_id })),
   };
 }
 
