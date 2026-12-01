@@ -27,19 +27,15 @@ function funcionesExportadas(codigo: string): { nombre: string; cuerpo: string }
 }
 
 describe("cada punto de entrada bajo src/app/(app) comprueba al usuario", () => {
-  it("encuentra las páginas, rutas y acciones esperadas", () => {
-    expect(paginas.map(relativo).sort()).toEqual([
-      "src/app/(app)/biblioteca/page.tsx",
-      "src/app/(app)/comisiones/page.tsx",
-      "src/app/(app)/comisiones/reclutamiento/page.tsx",
-      "src/app/(app)/cotizador/page.tsx",
-      "src/app/(app)/cuentas/nueva/page.tsx",
-      "src/app/(app)/cuentas/page.tsx",
-      "src/app/(app)/diseno/page.tsx",
-      "src/app/(app)/page.tsx",
-      "src/app/(app)/pipeline/envio/page.tsx",
-      "src/app/(app)/pipeline/page.tsx",
-    ]);
+  it("encuentra las rutas y acciones esperadas (las páginas se descubren solas)", () => {
+    // Las páginas NO se enumeran a mano: `paginas` ya sale del recorrido de
+    // arriba (un glob sobre (app)/**/page.tsx) y cada una se verifica abajo
+    // (it.each → exigirUsuario). Así, agregar una página nueva no exige tocar
+    // esta lista y no puede quedar sin revisar por olvidar sumarla (R6a dejó
+    // /cuentas fuera de la lista vieja y nadie lo notó). Rutas y acciones sí se
+    // fijan a mano: cargan además invariantes específicas (orden de guardias,
+    // rol, el conjunto exacto de la Biblioteca) que conviene declarar.
+    expect(paginas.length).toBeGreaterThan(0);
     expect(rutas.map(relativo).sort()).toEqual([
       "src/app/(app)/biblioteca/[id]/archivo/route.ts",
       "src/app/(app)/biblioteca/subir/route.ts",
