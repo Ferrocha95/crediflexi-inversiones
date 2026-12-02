@@ -50,6 +50,7 @@ describe("cada punto de entrada bajo src/app/(app) comprueba al usuario", () => 
       "src/app/(app)/comisiones/acciones.ts",
       "src/app/(app)/comisiones/reclutamiento/acciones.ts",
       "src/app/(app)/cotizador/acciones.ts",
+      "src/app/(app)/cuentas/acciones.ts",
       "src/app/(app)/cuentas/nueva/acciones.ts",
       "src/app/(app)/pipeline/acciones.ts",
     ]);

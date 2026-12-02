@@ -159,10 +159,14 @@ export interface Alcance {
 /** Una invitación pendiente para la lista de /cuentas (R6b). */
 export interface InvitacionPendiente {
   readonly authId: string;
+  /** id de la fila de public.usuarios (para casar el distintivo de la tabla); null si RLS no la deja ver. */
+  readonly usuarioId: string | null;
   readonly correo: string;
   readonly nombre: string | null;
   readonly rol: string | null;
   readonly sucursalId: string;
+  /** Nombre de la sucursal de la fila de usuarios, para la columna; null si no hay fila visible. */
+  readonly sucursal: string | null;
   readonly organizacionId: string;
   readonly invitadoEn: string | null;
 }
@@ -170,8 +174,10 @@ export interface InvitacionPendiente {
 /**
  * Lista las invitaciones pendientes (R6b): junta las crudas de Auth con el
  * alcance de quien mira (un Director solo su organización; Sistemas todas) y el
- * nombre/rol de la fila de public.usuarios, leída con la sesión de quien
- * administra (RLS). No muestra pendientes de otra organización.
+ * id, nombre, rol y nombre de sucursal de la fila de public.usuarios, leída con
+ * la sesión de quien administra (RLS). No muestra pendientes de otra organización.
+ * El id (usuarioId) sirve para poner el distintivo «Invitación pendiente» en la
+ * fila de la tabla de cuentas.
  */
 export async function listarInvitacionesPendientes(
   cliente: Cliente,
@@ -183,13 +189,19 @@ export async function listarInvitacionesPendientes(
 
   const { data, error } = await cliente
     .from("usuarios")
-    .select("auth_id, nombre, rol")
+    .select("id, auth_id, nombre, rol, sucursal:sucursales!usuarios_sucursal_id_fkey(nombre)")
     .in(
       "auth_id",
       enAlcance.map((c) => c.authId),
     );
   if (error) return { ok: false, mensaje: MENSAJE_ERROR_INVITACIONES };
-  const filas = (data ?? []) as unknown as { auth_id: string; nombre: string; rol: string }[];
+  const filas = (data ?? []) as unknown as {
+    id?: string;
+    auth_id: string;
+    nombre: string;
+    rol: string;
+    sucursal?: { nombre: string } | null;
+  }[];
   const porAuth = new Map(filas.map((f) => [f.auth_id, f]));
 
   return {
@@ -198,10 +210,12 @@ export async function listarInvitacionesPendientes(
       const fila = porAuth.get(c.authId);
       return {
         authId: c.authId,
+        usuarioId: fila?.id ?? null,
         correo: c.correo,
         nombre: fila?.nombre ?? null,
         rol: fila?.rol ?? null,
         sucursalId: c.alta.sucursal_id,
+        sucursal: fila?.sucursal?.nombre ?? null,
         organizacionId: c.alta.organizacion_id,
         invitadoEn: c.invitadoEn,
       };

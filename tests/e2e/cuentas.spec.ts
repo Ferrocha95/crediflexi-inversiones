@@ -37,6 +37,10 @@ let sistemas: UsuarioE2E;
 let ejeActivo: UsuarioE2E;
 
 test.beforeAll(async () => {
+  // Tope de ESTE hook (no de las pruebas): crea 5 usuarios con segundo factor y,
+  // con la suite completa en paralelo, pasa de 60 s. Preexistente: falló igual
+  // sobre 74286b0, antes de R6b sub-paso 3 (PENDIENTES_TECNICOS.md (ppppppp)).
+  test.setTimeout(180_000);
   director = await crearUsuarioE2E({ correo: correoUnico("dir.r6a"), nombre: N.director, rol: "DIRECTOR_REGIONAL" });
   const gerente = await crearUsuarioE2E({ correo: correoUnico("ger.r6a"), nombre: N.gerente, rol: "GERENTE", jefeId: director.usuarioId });
   ejeActivo = await crearUsuarioE2E({ correo: correoUnico("eje.r6a"), nombre: N.ejeActivo, rol: "EJECUTIVO", jefeId: gerente.usuarioId });
@@ -47,8 +51,12 @@ test.beforeAll(async () => {
   await marcarSistemasE2E(sistemas.usuarioId);
 });
 
+// Desde R6b (sub-paso 3), /cuentas tiene también la tabla de «Invitaciones
+// pendientes», con columnas Nombre/Rol/Sucursal: todo se busca DENTRO de la tabla
+// de cuentas, por su nombre accesible (caption), sin cambiar lo que se verifica.
+const tablaCuentas = (page: Page) => page.getByRole("table", { name: "Cuentas visibles para ti" });
 // Una fila de la lista por su nombre (la celda/el enlace que la identifica).
-const fila = (page: Page, nombre: string) => page.getByRole("row").filter({ hasText: nombre });
+const fila = (page: Page, nombre: string) => tablaCuentas(page).getByRole("row").filter({ hasText: nombre });
 
 test("un Director ve la lista con sus columnas y filtros; sin violaciones de axe (1280 y 390)", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -58,7 +66,7 @@ test("un Director ve la lista con sus columnas y filtros; sin violaciones de axe
   // Encabezado y columnas.
   await expect(page.getByRole("heading", { level: 1, name: "Cuentas" })).toBeVisible();
   for (const col of ["Nombre", "Rol", "Sucursal", "Nivel", "Estado"]) {
-    await expect(page.getByRole("columnheader", { name: col })).toBeVisible();
+    await expect(tablaCuentas(page).getByRole("columnheader", { name: col })).toBeVisible();
   }
 
   // Una fila con sus datos: nombre (enlace al detalle), rol legible, sucursal, estado.

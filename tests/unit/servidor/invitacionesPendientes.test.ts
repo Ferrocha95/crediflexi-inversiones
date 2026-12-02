@@ -46,7 +46,7 @@ describe("listarInvitacionesPendientes", () => {
       cruda("auth-a", "a@rls.test", "oA", "sA1"),
       cruda("auth-b", "b@rls.test", "oB", "sB1"),
     ]);
-    const cliente = clienteSimulado([{ auth_id: "auth-a", nombre: "Ana", rol: "EJECUTIVO" }]);
+    const cliente = clienteSimulado([{ id: "u-a", auth_id: "auth-a", nombre: "Ana", rol: "EJECUTIVO", sucursal: { nombre: "Sucursal Norte" } }]);
 
     const r = await listarInvitacionesPendientes(cliente as never, { sistemas: false, organizacionId: "oA" });
 
@@ -55,10 +55,12 @@ describe("listarInvitacionesPendientes", () => {
       invitaciones: [
         {
           authId: "auth-a",
+          usuarioId: "u-a",
           correo: "a@rls.test",
           nombre: "Ana",
           rol: "EJECUTIVO",
           sucursalId: "sA1",
+          sucursal: "Sucursal Norte",
           organizacionId: "oA",
           invitadoEn: "2026-11-20T10:00:00Z",
         },

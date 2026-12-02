@@ -131,6 +131,40 @@ export async function invitarE2E(correo: string, opciones?: { jefeId?: string; r
 }
 
 /**
+ * Siembra una invitación PENDIENTE como la deja darDeAltaCuenta (R6b): invita por
+ * correo (Mailpit), escribe el amarre en app_metadata.alta (invitado_por,
+ * organizacion_id, sucursal_id de la organización E2E) e inserta su fila en
+ * public.usuarios. A diferencia de invitarE2E, SÍ pone el amarre, así que aparece
+ * en listarInvitacionesPendientes. El teardown la limpia (@e2e.test).
+ */
+export async function invitarPendienteE2E(
+  correo: string,
+  opciones: { invitadoPor: string; nombre?: string; rol?: string; jefeId?: string },
+): Promise<{ correo: string; authId: string; usuarioId: string }> {
+  const sucursalId = await idSucursalE2E();
+  const org = await admin().from("organizaciones").select("id").eq("nombre", ORGANIZACION_E2E).single();
+  if (org.error) falla("leer la organización E2E", org.error.message);
+  const organizacionId = org.data.id as string;
+
+  const inv = await admin().auth.admin.inviteUserByEmail(correo);
+  if (inv.error || !inv.data.user) falla(`invitar a ${correo}`, inv.error?.message ?? "sin usuario");
+  const authId = inv.data.user.id;
+
+  const amarre = await admin().auth.admin.updateUserById(authId, {
+    app_metadata: { alta: { invitado_por: opciones.invitadoPor, organizacion_id: organizacionId, sucursal_id: sucursalId } },
+  });
+  if (amarre.error) falla(`escribir el amarre de ${correo}`, amarre.error.message);
+
+  const fila = await admin()
+    .from("usuarios")
+    .insert({ auth_id: authId, nombre: opciones.nombre ?? "Invitada Pendiente E2E", rol: opciones.rol ?? "EJECUTIVO", sucursal_id: sucursalId, jefe_id: opciones.jefeId ?? null })
+    .select("id")
+    .single();
+  if (fila.error) falla(`crear la fila de usuarios de ${correo}`, fila.error.message);
+  return { correo, authId, usuarioId: fila.data.id as string };
+}
+
+/**
  * Reenvía la invitación a `correo` (lo que hace reenviarInvitacion vía invitar):
  * inviteUserByEmail a una cuenta invitada sin confirmar genera un token nuevo,
  * invalida el anterior y manda otro correo. Devuelve el authId (el mismo).

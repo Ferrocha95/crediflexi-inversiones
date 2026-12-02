@@ -1,5 +1,6 @@
 "use client";
 
+import { MailClock } from "lucide-react";
 import Link from "next/link";
 import { useId, useMemo, useState } from "react";
 import { Campo, Entrada } from "../../../componentes/ui/Campo";
@@ -24,7 +25,7 @@ const ROL_LEGIBLE: Record<string, string> = {
   EJECUTIVO: "Ejecutivo",
   EXTERNO: "Externo",
 };
-const rolLegible = (rol: string) => ROL_LEGIBLE[rol] ?? rol;
+export const rolLegible = (rol: string) => ROL_LEGIBLE[rol] ?? rol;
 
 /** Orden de los roles en el filtro. */
 const ROLES = ["DIRECTOR_REGIONAL", "GERENTE", "EJECUTIVO", "EXTERNO"] as const;
@@ -40,8 +41,20 @@ const normalizar = (s: string) =>
  * sucursal). El universo ya lo acota RLS en el servidor y la mesa es chica, así que
  * filtrar aquí sobre lo ya cargado basta y evita estado de servidor. Cada nombre
  * enlaza al detalle de la cuenta.
+ *
+ * `pendientes` son los ids de usuarios cuya invitación sigue sin aceptar (R6b,
+ * D2+D3): esas filas llevan el distintivo «Invitación pendiente» y NO se ocultan.
+ * «Activo» sigue significando usuarios.activo (no desactivado), no «ya puede
+ * entrar»: una fila puede decir «Activo · Invitación pendiente» a la vez.
  */
-export function ListaCuentas({ cuentas }: { readonly cuentas: readonly CuentaFila[] }) {
+export function ListaCuentas({
+  cuentas,
+  pendientes = [],
+}: {
+  readonly cuentas: readonly CuentaFila[];
+  readonly pendientes?: readonly string[];
+}) {
+  const idsPendientes = useMemo(() => new Set(pendientes), [pendientes]);
   const idRol = useId();
   const idEstado = useId();
   const idBuscar = useId();
@@ -131,6 +144,9 @@ export function ListaCuentas({ cuentas }: { readonly cuentas: readonly CuentaFil
                         tono={c.activo ? "positivo" : "neutro"}
                       />
                       {c.sistemas && <InsigniaTono etiqueta="Sistemas" tono="atencion" />}
+                      {idsPendientes.has(c.id) && (
+                        <InsigniaTono etiqueta="Invitación pendiente" tono="neutro" Icono={MailClock} />
+                      )}
                     </div>
                   </td>
                 </tr>
