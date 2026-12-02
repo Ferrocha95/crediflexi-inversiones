@@ -13,7 +13,7 @@ const importanExcel = fuentes.filter(([, c]) => /from\s+["']exceljs["']|require\
 
 describe("exceljs solo en el servidor", () => {
   it("solo archivos de src/servidor/excel importan exceljs", () => {
-    expect(importanExcel.map(([f]) => f).sort()).toEqual(["src/servidor/excel/cartera.ts", "src/servidor/excel/importar.ts", "src/servidor/excel/pipeline.ts"]);
+    expect(importanExcel.map(([f]) => f).sort()).toEqual(["src/servidor/excel/cartera.ts", "src/servidor/excel/celdas.ts", "src/servidor/excel/importar.ts", "src/servidor/excel/pipeline.ts", "src/servidor/excel/planSemanal.ts"]);
   });
 
   it.each(importanExcel.map(([f]) => f))("%s importa server-only", (f) => {

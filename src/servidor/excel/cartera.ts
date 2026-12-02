@@ -3,7 +3,8 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import ExcelJS from "exceljs";
 import type { InversionCartera } from "../../aplicacion/cartera/vencimientos";
-import { Decimal } from "../../domain/comun/decimal";
+import { esFormula, fecha, monto, texto } from "./celdas";
+import { normalizarEncabezado as normalizar, rechazoPorColumnaProhibida } from "./columnasProhibidas";
 
 /**
  * Lee la cartera de un archivo Excel (Cartera básica/visual, 1/12/2026).
@@ -23,7 +24,6 @@ import { Decimal } from "../../domain/comun/decimal";
 export const RUTA_CARTERA_EJEMPLO = path.join(process.cwd(), "seed", "ejemplos", "cartera-sintetica.xlsx");
 
 const RE_HOJA = /_(vigente|abiertos|vencidos)$/i;
-const RE_SENSIBLE = /\b(CLABE|CUENTA|TARJETA|RFC|CURP|INE)\b/;
 
 export interface LecturaCartera {
   readonly inversiones: readonly InversionCartera[];
@@ -33,41 +33,6 @@ export interface LecturaCartera {
 }
 
 export type ResultadoLectura = { readonly ok: true; readonly lectura: LecturaCartera } | { readonly ok: false; readonly mensaje: string };
-
-const normalizar = (s: string) =>
-  s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toUpperCase().replace(/\s+/g, " ").trim();
-
-function texto(valor: ExcelJS.CellValue): string {
-  if (valor === null || valor === undefined) return "";
-  if (typeof valor === "string") return valor;
-  if (typeof valor === "number") return String(valor);
-  if (valor instanceof Date) return valor.toISOString();
-  if (typeof valor === "object" && "richText" in valor) return valor.richText.map((r) => r.text).join("");
-  return "";
-}
-
-function esFormula(valor: ExcelJS.CellValue): boolean {
-  return typeof valor === "object" && valor !== null && ("formula" in valor || "sharedFormula" in valor);
-}
-
-function monto(valor: ExcelJS.CellValue): Decimal | null {
-  if (typeof valor === "number" && Number.isFinite(valor)) return new Decimal(String(valor));
-  if (typeof valor === "string") {
-    const limpio = valor.replace(/[$,\s]/g, "");
-    if (/^\d+(\.\d{1,2})?$/.test(limpio)) return new Decimal(limpio);
-  }
-  return null;
-}
-
-function fecha(valor: ExcelJS.CellValue): string | null {
-  if (valor instanceof Date && !Number.isNaN(valor.getTime())) return valor.toISOString().slice(0, 10);
-  if (typeof valor === "string") {
-    const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(valor.trim());
-    if (m) return `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
-    if (/^\d{4}-\d{2}-\d{2}$/.test(valor.trim())) return valor.trim();
-  }
-  return null;
-}
 
 export async function leerCartera(ruta: string = RUTA_CARTERA_EJEMPLO): Promise<ResultadoLectura> {
   let bytes: Buffer;
@@ -106,13 +71,8 @@ export async function leerCartera(ruta: string = RUTA_CARTERA_EJEMPLO): Promise<
       if ([...nombres.keys()].some((n) => n.startsWith("INVERSION"))) {
         filaEncabezados = r;
         for (const [n, c] of nombres) {
-          const sensible = RE_SENSIBLE.exec(n);
-          if (sensible) {
-            return {
-              ok: false,
-              mensaje: `La hoja ${hoja.name} trae la columna «${n}». La app no guarda ni muestra datos bancarios ni de identidad: quita esa columna del archivo.`,
-            };
-          }
+          const rechazo = rechazoPorColumnaProhibida(hoja.name, n);
+          if (rechazo) return { ok: false, mensaje: rechazo };
           if (n.startsWith("INVERSION")) columnas.set("inversion", c);
           else if (n.startsWith("CLIENTE")) columnas.set("cliente", c);
           else if (n.startsWith("MONTO")) columnas.set("monto", c);

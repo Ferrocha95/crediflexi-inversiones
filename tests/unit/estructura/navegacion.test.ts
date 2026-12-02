@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { DESTINOS, destinosVisibles, puedeAdministrarCuentas } from "../../../src/componentes/estructura/navegacion";
 
 describe("destinos del menú", () => {
-  it("Cotizador, Pipeline, Comisiones, Cartera y Biblioteca están disponibles; los demás siguen en Próximamente", () => {
-    expect(DESTINOS.filter((d) => d.disponible).map((d) => d.ruta)).toEqual(["/cotizador", "/pipeline", "/comisiones", "/cartera", "/biblioteca"]);
-    expect(DESTINOS.filter((d) => !d.disponible).map((d) => d.etiqueta)).toEqual(["Plan semanal", "Proyección", "Metas"]);
+  it("Cotizador, Pipeline, Comisiones, Plan semanal, Cartera y Biblioteca están disponibles; los demás siguen en Próximamente", () => {
+    expect(DESTINOS.filter((d) => d.disponible).map((d) => d.ruta)).toEqual(["/cotizador", "/pipeline", "/comisiones", "/plan-semanal", "/cartera", "/biblioteca"]);
+    expect(DESTINOS.filter((d) => !d.disponible).map((d) => d.etiqueta)).toEqual(["Proyección", "Metas"]);
   });
 });
 

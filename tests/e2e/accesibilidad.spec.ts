@@ -64,11 +64,12 @@ test.describe("2. teclado en el menú", () => {
     await expect(cotizador).toHaveAttribute("aria-current", "page");
     await expect(menu.getByRole("link", { name: "Pipeline" })).toHaveAttribute("href", "/pipeline");
     await expect(menu.getByRole("link", { name: "Comisiones" })).toHaveAttribute("href", "/comisiones");
+    await expect(menu.getByRole("link", { name: "Plan semanal" })).toHaveAttribute("href", "/plan-semanal");
     await expect(menu.getByRole("link", { name: "Cartera" })).toHaveAttribute("href", "/cartera");
     await expect(menu.getByRole("link", { name: "Biblioteca" })).toHaveAttribute("href", "/biblioteca");
     await expect(menu.getByRole("button", { name: /Biblioteca/ })).toHaveCount(0);
 
-    for (const nombre of ["Plan semanal", "Proyección", "Metas"]) {
+    for (const nombre of ["Proyección", "Metas"]) {
       const b = menu.getByRole("button", { name: new RegExp(nombre) });
       await expect(b).toHaveAttribute("aria-disabled", "true");
       await expect(b).toContainText("Próximamente");
@@ -76,7 +77,7 @@ test.describe("2. teclado en el menú", () => {
     }
 
     // Enter sobre un destino "Próximamente" no navega.
-    await menu.getByRole("button", { name: /Plan semanal/ }).focus();
+    await menu.getByRole("button", { name: /Proyección/ }).focus();
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/cotizador$/);
   });
@@ -103,7 +104,7 @@ test.describe("2. teclado en el menú", () => {
     await expect(barra).toHaveCount(1); // el menú lateral está oculto
     await expect(barra.getByRole("link", { name: "Cotizador" })).toHaveAttribute("aria-current", "page");
     await expect(barra.getByRole("link", { name: "Pipeline" })).toHaveAttribute("href", "/pipeline");
-    await expect(barra.getByRole("button", { name: "Plan semanal, Próximamente" })).toHaveAttribute("aria-disabled", "true");
+    await expect(barra.getByRole("link", { name: "Plan" })).toHaveAttribute("href", "/plan-semanal");
 
     const mas = barra.getByRole("button", { name: "Más" });
     await mas.focus();

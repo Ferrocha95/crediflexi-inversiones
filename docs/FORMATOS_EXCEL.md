@@ -104,3 +104,20 @@ Problemas vistos en el pipeline real (17 filas):
 - El encabezado del pipeline lleva el rango lunes a viernes de la semana que se reporta.
 - El plan cubre lunes a viernes de la semana siguiente (en el ejemplo, del 6 al 10 de octubre).
 - La app muestra, además, el total ponderado (CANTIDAD × % CIERRE). **No va en el Excel**, para no alterar el formato que se manda.
+
+## 5. Lectura en la app: formatos SUPUESTOS (pendientes de confirmar con Félix/Sistemas)
+
+Versiones básicas/visuales del 1/12/2026. La app solo lee los **ejemplos sintéticos** del repositorio (`seed/ejemplos/`, nombres y montos inventados); no hay subida ni sincronización diaria. Los lectores buscan las hojas y las columnas **por su nombre** (sin acentos ni mayúsculas), así que ajustarlos al formato real es cambiar los nombres.
+
+**Candado común (no se relaja):** si un encabezado de cualquier hoja nombra CLABE, cuenta, tarjeta, RFC, CURP o INE, el archivo completo se rechaza con un mensaje claro (`src/servidor/excel/columnasProhibidas.ts`).
+
+### Plan y proyección semanal (`/plan-semanal`, `src/servidor/excel/planSemanal.ts`)
+
+- **PLANEACIÓN SEMANAL** y **PROYECCIÓN SEMANAL**: como la sección 2 (versión exportada: A = HORA y luego LUN a VIE de dos columnas, ¿DÓNDE? y QUÉ). Lo que se lee: el ejecutivo ("EJECUTIVO: …" en las primeras filas), los días con su fecha, las horas y, en la proyección, FECHA · EJECUTIVO · CANTIDAD · % CIERRE · INVERSIONISTA. Las filas sin fecha ni inversionista (por ejemplo, la del total `=SUM(...)`) se saltan; una celda con fórmula en una fila de datos no se lee.
+- **Por confirmar:** si el archivo real ("PLAN Y PROYECCION SEMANAL DEL 09 AL 13 DE MARZO DEL 2026") trae las columnas laterales "dom", "sáb", "Quién" y "Listo" del original: el lector toma solo LUN a VIE y las ignora.
+- **META Y CAPTACIÓN — hoja SUPUESTA, no existe en el archivo documentado.** El archivo real de la sección 2 no trae meta semanal ni captado. Para la pantalla se supuso una tercera hoja: la celda "META SEMANAL" con el monto a su derecha, y una tabla FECHA · CAPTADO (un renglón por día). El avance es captado ÷ meta × 100 (2 decimales, mitad hacia arriba). **Preguntar a Félix:** de dónde sale la meta semanal (¿del archivo, de la app, de la meta mensual?) y lo captado (¿de Cartera?), y si va por ejecutivo, por sucursal o por día.
+
+### Cartera (`/cartera`, `src/servidor/excel/cartera.ts`)
+
+- **El formato del archivo de Junius no está documentado.** Se supusieron hojas cuyo nombre termina en `_Vigente`, `_Abiertos` y `_Vencidos` con las columnas INVERSION · CLIENTE · ENTIDAD · MONTO · PLAZO (MESES) · FECHA INICIO · FECHA VENCIMIENTO (se usan INVERSION, CLIENTE, MONTO y la que contenga VENCIMIENTO).
+- **Por confirmar:** las columnas reales, qué significa "Abiertos" (en el ejemplo: inversiones abiertas en los últimos 20 días) y dónde dejará Félix el archivo real (bloquea la sincronización diaria).
