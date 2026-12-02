@@ -24,6 +24,11 @@ describe("administrar cuentas en el menú (R6)", () => {
     expect(ejecutiva.map((d) => d.ruta)).toEqual(DESTINOS.map((d) => d.ruta));
   });
 
+  it("destinosVisibles agrega /parametros (vista preliminar) solo a quien puede administrar", () => {
+    expect(destinosVisibles({ rol: "EJECUTIVO", sistemas: true }).map((d) => d.ruta)).toContain("/parametros");
+    expect(destinosVisibles({ rol: "GERENTE", sistemas: false }).map((d) => d.ruta)).not.toContain("/parametros");
+  });
+
   it("el destino /cuentas está disponible y se llama «Cuentas»", () => {
     const cuentas = destinosVisibles({ rol: "DIRECTOR_REGIONAL", sistemas: false }).find((d) => d.ruta === "/cuentas");
     expect(cuentas?.etiqueta).toBe("Cuentas");

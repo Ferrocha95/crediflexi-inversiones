@@ -1,4 +1,4 @@
-import { CalendarDays, Calculator, HandCoins, Kanban, Library, Target, TrendingUp, UserCog, Wallet, type LucideIcon } from "lucide-react";
+import { CalendarDays, Calculator, HandCoins, Kanban, Library, SlidersHorizontal, Target, TrendingUp, UserCog, Wallet, type LucideIcon } from "lucide-react";
 
 export interface Destino {
   readonly ruta: string;
@@ -30,14 +30,17 @@ export const DESTINOS: readonly Destino[] = [
  */
 export const DESTINO_CUENTAS: Destino = { ruta: "/cuentas", etiqueta: "Cuentas", corta: "Cuentas", Icono: UserCog, disponible: true };
 
+/** Parámetros (vista preliminar de solo lectura, 1/12/2026): para quien administra, como /cuentas. */
+export const DESTINO_PARAMETROS: Destino = { ruta: "/parametros", etiqueta: "Parámetros", corta: "Parámetros", Icono: SlidersHorizontal, disponible: true };
+
 /** Quién puede administrar cuentas: un Director Regional o alguien con la bandera Sistemas. */
 export function puedeAdministrarCuentas(usuario: { readonly rol: string; readonly sistemas: boolean }): boolean {
   return usuario.rol === "DIRECTOR_REGIONAL" || usuario.sistemas;
 }
 
-/** Los destinos del menú para este usuario: los de siempre y, si puede administrar, /cuentas al final. */
+/** Los destinos del menú para este usuario: los de siempre y, si puede administrar, /cuentas y /parametros al final. */
 export function destinosVisibles(usuario: { readonly rol: string; readonly sistemas: boolean }): readonly Destino[] {
-  return puedeAdministrarCuentas(usuario) ? [...DESTINOS, DESTINO_CUENTAS] : DESTINOS;
+  return puedeAdministrarCuentas(usuario) ? [...DESTINOS, DESTINO_CUENTAS, DESTINO_PARAMETROS] : DESTINOS;
 }
 
 /** Cuántos destinos caben en la barra inferior del celular; el resto va en "Más". */

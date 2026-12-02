@@ -133,6 +133,11 @@ export async function leerParametrosPipeline(ruta: string = RUTA_SEMILLA): Promi
   return cargarParametrosPipeline(json.valor, nombreVisible(ruta));
 }
 
+/** Lee en cada llamada la semilla completa, sin interpretar (para la vista de solo lectura de /parametros). */
+export async function leerSemillaCruda(ruta: string = RUTA_SEMILLA): Promise<ResultadoApp<unknown>> {
+  return leerJson(ruta);
+}
+
 /** Lee en cada llamada los parámetros de la cartera (bloque cartera de la semilla). */
 export async function leerParametrosCartera(ruta: string = RUTA_SEMILLA): Promise<ResultadoApp<ParametrosCartera>> {
   const json = await leerJson(ruta);
