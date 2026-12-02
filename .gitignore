@@ -32,6 +32,9 @@ supabase/seeds/local/
 *.xlsx
 *.xls
 *.csv
+# Única excepción: la cartera de EJEMPLO con datos sintéticos que genera
+# scripts/generar-cartera-sintetica.mjs (una prueba revisa que no traiga datos bancarios).
+!seed/ejemplos/cartera-sintetica.xlsx
 
 # Sistema operativo
 .DS_Store

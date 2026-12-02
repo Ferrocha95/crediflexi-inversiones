@@ -9,7 +9,7 @@ const conDias = (valor: unknown) => ({ ...semillaJson, pipeline: { dias_aviso_se
 
 describe("cargarParametrosPipeline (semilla 0.9.3, Sprint 2b etapa E)", () => {
   it("la semilla real trae 60 días, el valor que estaba en código", () => {
-    expect(semillaJson.version).toBe("0.9.3");
+    expect(semillaJson.version).toBe("0.9.4");
     const r = cargarParametrosPipeline(semillaJson, "seed/parametros_iniciales.json");
     expect(r).toEqual({ ok: true, valor: { diasAvisoSeguimiento: 60 } });
   });

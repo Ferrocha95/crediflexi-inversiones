@@ -68,7 +68,7 @@ function modeloF(): ModeloPdf {
 describe("textos 0.10 y semilla 0.9.2 (Sprint 6b)", () => {
   it("versiones", () => {
     expect(textos.version).toBe("0.19");
-    expect(semillaJson.version).toBe("0.9.3");
+    expect(semillaJson.version).toBe("0.9.4");
   });
 
   it("textos nuevos de la fecha de inicio, la tabla por fechas y los días naturales, exactos", () => {

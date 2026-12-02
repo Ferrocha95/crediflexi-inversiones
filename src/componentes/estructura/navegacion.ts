@@ -10,7 +10,7 @@ export interface Destino {
   readonly disponible: boolean;
 }
 
-/** Destinos del menú, en orden. Hoy existen el cotizador, el pipeline, las comisiones y la Biblioteca. */
+/** Destinos del menú, en orden. Hoy existen el cotizador, el pipeline, las comisiones, la Cartera (básica, con datos de ejemplo) y la Biblioteca. */
 export const DESTINOS: readonly Destino[] = [
   { ruta: "/cotizador", etiqueta: "Cotizador", corta: "Cotizador", Icono: Calculator, disponible: true },
   { ruta: "/pipeline", etiqueta: "Pipeline", corta: "Pipeline", Icono: Kanban, disponible: true },
@@ -18,7 +18,7 @@ export const DESTINOS: readonly Destino[] = [
   { ruta: "/plan-semanal", etiqueta: "Plan semanal", corta: "Plan", Icono: CalendarDays, disponible: false },
   { ruta: "/proyeccion", etiqueta: "Proyección", corta: "Proyección", Icono: TrendingUp, disponible: false },
   { ruta: "/metas", etiqueta: "Metas", corta: "Metas", Icono: Target, disponible: false },
-  { ruta: "/cartera", etiqueta: "Cartera", corta: "Cartera", Icono: Wallet, disponible: false },
+  { ruta: "/cartera", etiqueta: "Cartera", corta: "Cartera", Icono: Wallet, disponible: true },
   { ruta: "/biblioteca", etiqueta: "Biblioteca", corta: "Biblioteca", Icono: Library, disponible: true },
 ];
 

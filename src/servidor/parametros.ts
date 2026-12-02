@@ -2,6 +2,7 @@ import "server-only";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { cargarBenchmark, type Benchmark } from "../aplicacion/benchmark";
+import { cargarParametrosCartera, type ParametrosCartera } from "../aplicacion/cartera/parametros";
 import { cargarRazonesSociales } from "../aplicacion/entidades";
 import { cargarRangoFechaInicio } from "../aplicacion/fechaInicio";
 import { cargarParametrosPipeline, type ParametrosPipeline } from "../aplicacion/pipeline/parametros";
@@ -130,6 +131,13 @@ export async function leerParametrosPipeline(ruta: string = RUTA_SEMILLA): Promi
   const json = await leerJson(ruta);
   if (!json.ok) return json;
   return cargarParametrosPipeline(json.valor, nombreVisible(ruta));
+}
+
+/** Lee en cada llamada los parámetros de la cartera (bloque cartera de la semilla). */
+export async function leerParametrosCartera(ruta: string = RUTA_SEMILLA): Promise<ResultadoApp<ParametrosCartera>> {
+  const json = await leerJson(ruta);
+  if (!json.ok) return json;
+  return cargarParametrosCartera(json.valor, nombreVisible(ruta));
 }
 
 /** Lee en cada llamada los textos del simulador /comisiones (bloque comisiones del archivo de textos). */
