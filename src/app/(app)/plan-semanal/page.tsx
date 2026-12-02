@@ -16,10 +16,13 @@ export const metadata: Metadata = {
 /**
  * Plan semanal y proyección, versión básica/visual (1/12/2026, para la reunión
  * con Félix). Lee el archivo de EJEMPLO con datos sintéticos
- * (seed/ejemplos/plan-semanal-sintetico.xlsx): meta y captado de la semana con su
- * avance (captado ÷ meta × 100), captado por día, proyección con total simple y
- * ponderado, y el plan de lunes a viernes. Sin base de datos ni sincronización.
- * La hoja de meta y captación es un SUPUESTO de formato (FORMATOS_EXCEL.md §5).
+ * (seed/ejemplos/plan-semanal-sintetico.xlsx): meta MENSUAL y captado del mes con
+ * su avance (captado ÷ meta × 100), captado por día (desglose informativo dentro
+ * del mes, no una submeta), proyección con total simple y ponderado, y el plan de
+ * lunes a viernes. Sin base de datos ni sincronización.
+ * La meta es mensual (confirmado con Félix, 2/12/2026); no se deriva una meta
+ * semanal. Que meta y captado vengan en esa hoja sigue siendo un SUPUESTO de
+ * formato (FORMATOS_EXCEL.md §5); lo captado deberá salir de Cartera.
  */
 export default async function PaginaPlanSemanal() {
   await exigirUsuario();
@@ -33,7 +36,7 @@ export default async function PaginaPlanSemanal() {
 
       <Aviso tono="info" titulo="Datos de ejemplo (sintéticos)">
         Esta vista lee un archivo de ejemplo con nombres y montos inventados. Todavía no se conecta al archivo real
-        ni se actualiza sola. La meta semanal y lo captado vienen de una hoja cuyo formato está por confirmar.
+        ni se actualiza sola. La meta mensual y lo captado vienen de una hoja cuyo formato está por confirmar.
       </Aviso>
 
       {resultado.ok ? (
@@ -85,19 +88,19 @@ function Contenido({ plan }: { readonly plan: PlanSemanal }) {
       {/* Meta, captado y avance */}
       <section aria-labelledby="titulo-avance" className="vidrio flex flex-col gap-4 rounded-2xl p-5">
         <h2 id="titulo-avance" className="text-2xl font-bold tracking-tight">
-          Avance de la semana
+          Avance del mes
         </h2>
         {avance === null ? (
-          <p className="text-hielo">El archivo no trae la meta semanal: no se puede calcular el avance.</p>
+          <p className="text-hielo">El archivo no trae la meta mensual: no se puede calcular el avance.</p>
         ) : (
           <>
             <div className="grid gap-4 sm:grid-cols-3">
               <div>
-                <p className="font-semibold text-hielo">Meta semanal de captación</p>
+                <p className="font-semibold text-hielo">Meta mensual de captación</p>
                 <p className="text-3xl font-extrabold tracking-tight">{formatearPesos(avance.meta)}</p>
               </div>
               <div>
-                <p className="font-semibold text-hielo">Captado en la semana</p>
+                <p className="font-semibold text-hielo">Captado en el mes</p>
                 <p className="text-3xl font-extrabold tracking-tight">{formatearPesos(avance.captado)}</p>
               </div>
               <div>
@@ -109,7 +112,7 @@ function Contenido({ plan }: { readonly plan: PlanSemanal }) {
             </div>
             <div
               role="progressbar"
-              aria-label="Avance hacia la meta semanal"
+              aria-label="Avance hacia la meta mensual"
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={Math.round(ancho)}
@@ -118,15 +121,15 @@ function Contenido({ plan }: { readonly plan: PlanSemanal }) {
               <div className="h-full rounded-full bg-verde" style={{ width: `${ancho}%` }} />
             </div>
             <p className="text-sm text-hielo">
-              Fórmula: captado ÷ meta × 100 = {formatearPesos(avance.captado)} ÷ {formatearPesos(avance.meta)} × 100
+              Fórmula: captado del mes ÷ meta mensual × 100 = {formatearPesos(avance.captado)} ÷ {formatearPesos(avance.meta)} × 100
               {avance.porcentaje ? ` = ${pct(avance.porcentaje)}` : ""}. Falta {formatearPesos(avance.falta)} para la
-              meta.
+              meta del mes.
             </p>
           </>
         )}
       </section>
 
-      {/* Desglose por día */}
+      {/* Desglose por día: informativo dentro del mes, no una submeta semanal */}
       {plan.captadoPorDia.length > 0 && (
         <section aria-labelledby="titulo-por-dia" className="flex flex-col gap-3">
           <h2 id="titulo-por-dia" className="text-2xl font-bold tracking-tight">

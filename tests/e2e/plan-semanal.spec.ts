@@ -16,17 +16,20 @@ async function sinViolaciones(page: Page) {
   expect(resumen, "violaciones de axe").toEqual([]);
 }
 
-test("el Plan semanal muestra el aviso de ejemplo, la meta, lo captado, el avance con su fórmula, la proyección y el plan; sin violaciones de axe (1280 y 390)", async ({ page }) => {
+test("el Plan semanal muestra el aviso de ejemplo, la meta mensual, lo captado del mes, el avance con su fórmula, la proyección y el plan; sin violaciones de axe (1280 y 390)", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/plan-semanal");
 
   await expect(page.getByRole("heading", { level: 1, name: "Plan semanal y proyección" })).toBeVisible();
   await expect(page.getByText("Datos de ejemplo (sintéticos)")).toBeVisible();
-  await expect(page.getByText("Meta semanal de captación")).toBeVisible();
-  await expect(page.getByText("$1,500,000.00").first()).toBeVisible();
-  await expect(page.getByText(/Fórmula: captado ÷ meta × 100 = \$650,000\.00 ÷ \$1,500,000\.00 × 100 = 43\.33%/)).toBeVisible();
-  await expect(page.getByRole("progressbar", { name: "Avance hacia la meta semanal" })).toHaveAttribute("aria-valuenow", "43");
-  for (const titulo of ["Captado por día", "Proyección semanal", "Plan de lunes a viernes"]) {
+  // La meta es MENSUAL (Félix, 2/12/2026): no hay meta semanal en ningún lado.
+  await expect(page.getByText("Meta mensual de captación")).toBeVisible();
+  await expect(page.getByText("Captado en el mes")).toBeVisible();
+  await expect(page.getByText("$1,000,000.00").first()).toBeVisible();
+  await expect(page.getByText(/Fórmula: captado del mes ÷ meta mensual × 100 = \$650,000\.00 ÷ \$1,000,000\.00 × 100 = 65\.00%/)).toBeVisible();
+  await expect(page.getByRole("progressbar", { name: "Avance hacia la meta mensual" })).toHaveAttribute("aria-valuenow", "65");
+  await expect(page.getByText(/meta semanal/i)).toHaveCount(0);
+  for (const titulo of ["Avance del mes", "Captado por día", "Proyección semanal", "Plan de lunes a viernes"]) {
     await expect(page.getByRole("heading", { level: 2, name: titulo })).toBeVisible();
   }
   await expect(page.getByText(/CLABE/i)).toHaveCount(0);

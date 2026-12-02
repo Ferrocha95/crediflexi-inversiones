@@ -5,6 +5,10 @@ import { Decimal, ROUND_HALF_UP } from "../../domain/comun/decimal";
  * leído del archivo y calcula el avance y los totales de la proyección. La meta y lo
  * captado salen de la hoja META Y CAPTACIÓN, que es un SUPUESTO de formato
  * (docs/FORMATOS_EXCEL.md §5): ninguna meta vive en el código.
+ *
+ * La meta es MENSUAL (confirmado con Félix, 2/12/2026): el avance es el del mes,
+ * captado del mes ÷ meta mensual × 100. No existe meta semanal ni se deriva una
+ * (nada de meta mensual ÷ 4). El captado por día es solo un desglose informativo.
  */
 
 export interface CaptadoDia {
@@ -24,7 +28,9 @@ export interface FilaProyeccion {
 }
 
 export interface Avance {
+  /** Meta MENSUAL de captación. */
   readonly meta: Decimal;
+  /** Captado acumulado del mes (suma de los renglones de captado). */
   readonly captado: Decimal;
   /** captado ÷ meta × 100, a 2 decimales (mitad hacia arriba); null si la meta es 0. */
   readonly porcentaje: Decimal | null;

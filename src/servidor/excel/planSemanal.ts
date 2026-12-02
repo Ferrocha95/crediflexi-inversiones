@@ -18,8 +18,10 @@ import { normalizarEncabezado as normalizar, rechazoPorColumnaProhibida } from "
  *    HORA en su columna, y una fila por hora.
  *  - PROYECCIÓN SEMANAL: encabezados FECHA · EJECUTIVO · CANTIDAD · % CIERRE ·
  *    INVERSIONISTA, buscados por nombre.
- *  - META Y CAPTACIÓN (SUPUESTO, pendiente con Félix/Sistemas): «META SEMANAL»
- *    con su monto a la derecha, y encabezados FECHA · CAPTADO.
+ *  - META Y CAPTACIÓN: «META MENSUAL» con su monto a la derecha, y encabezados
+ *    FECHA · CAPTADO. Confirmado con Félix (2/12/2026): la meta es MENSUAL; no
+ *    existe meta semanal y no se deriva una. Que vengan en esta hoja del archivo
+ *    sigue siendo un SUPUESTO de formato.
  * Las hojas se buscan por nombre sin acentos ni mayúsculas. Una hoja que falta
  * no detiene la lectura: se avisa.
  *
@@ -174,14 +176,25 @@ function leerProyeccion(hoja: ExcelJS.Worksheet, avisos: string[]): { rechazo: s
   return { rechazo: null, filas };
 }
 
+/**
+ * Meta mensual y captado por día.
+ *
+ * PENDIENTE (intención documentada, NO implementada): Félix confirmó el 2/12/2026
+ * que «lo captado» se calcula de Cartera. Mientras Cartera no tenga datos reales
+ * conectados, lo captado se sigue leyendo de la tabla FECHA · CAPTADO de este
+ * archivo de ejemplo. Cuando los tenga, el captado del mes debe DERIVARSE de
+ * Cartera (src/servidor/excel/cartera.ts o su sucesor en la base) y dejar de
+ * leerse de un archivo aparte; qué cuenta para la meta ya está en la semilla
+ * (parametros.cuenta_para_meta: captación nueva e incremento de capital).
+ */
 function leerMeta(hoja: ExcelJS.Worksheet, avisos: string[]): { rechazo: string | null; meta: Decimal | null; captado: CaptadoDia[] } {
   let meta: Decimal | null = null;
   for (let r = 1; r <= Math.min(10, hoja.rowCount); r++) {
     hoja.getRow(r).eachCell((celda, c) => {
-      if (normalizar(texto(celda.value)) === "META SEMANAL") meta = monto(hoja.getCell(r, c + 1).value);
+      if (normalizar(texto(celda.value)) === "META MENSUAL") meta = monto(hoja.getCell(r, c + 1).value);
     });
   }
-  if (meta === null) avisos.push(`La hoja ${hoja.name} no trae «META SEMANAL» con su monto a la derecha.`);
+  if (meta === null) avisos.push(`La hoja ${hoja.name} no trae «META MENSUAL» con su monto a la derecha.`);
 
   const enc = buscarEncabezados(hoja, ["FECHA", "CAPTADO"]);
   if (enc === null) {

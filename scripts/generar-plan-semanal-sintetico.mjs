@@ -97,11 +97,13 @@ PROYECCION.forEach(([d, cantidad, cierre], i) => {
   fila.getCell(4).numFmt = "0%";
 });
 
-// --- META Y CAPTACIÓN (SUPUESTO, §5): meta en B2; captado por día desde la fila 5.
+// --- META Y CAPTACIÓN (§5): meta MENSUAL en B2 (Félix, 2/12/2026: no existe meta
+// semanal); captado por día desde la fila 5. 1,000,000 = metas_mensuales.EJECUTIVO
+// de la semilla. Lo captado deberá salir de Cartera cuando tenga datos reales.
 const meta = libro.addWorksheet("META Y CAPTACIÓN");
-meta.getCell("A1").value = "META Y CAPTACIÓN SEMANAL (SUPUESTO, EJEMPLO SINTÉTICO)";
-meta.getCell("A2").value = "META SEMANAL";
-meta.getCell("B2").value = 1500000;
+meta.getCell("A1").value = "META Y CAPTACIÓN DEL MES (EJEMPLO SINTÉTICO)";
+meta.getCell("A2").value = "META MENSUAL";
+meta.getCell("B2").value = 1000000;
 meta.getCell("B2").numFmt = "[$$-80A] #,##0.00";
 meta.getRow(4).values = ["FECHA", "CAPTADO"];
 const CAPTADO = [180000, 0, 350000, 120000, 0];
