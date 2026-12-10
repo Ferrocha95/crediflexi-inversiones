@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { COLUMNAS_EVENTOS, COLUMNAS_VIGENTES } from "../../../src/aplicacion/plataforma/columnas";
+import { convertirEventos, convertirVigentes } from "../../../src/aplicacion/plataforma/filas";
 
 // Fuente sintética (plan v4, D1): filas inventadas con EXACTAMENTE las columnas
 // y la forma que devuelven las consultas a la plataforma (fechas AAAA-MM-DD,
@@ -88,6 +89,21 @@ describe("lecturaSintetica", () => {
         expect(String(valor)).not.toMatch(/\d{16,18}/);
       }
     }
+  });
+
+  it("las filas pasan por filas.ts (la misma ruta que la fuente real) sin ninguna descartada", () => {
+    const v = convertirVigentes(l.vigentes);
+    const e = convertirEventos(l.eventos);
+    expect(v.descartadas).toEqual([]);
+    expect(e.descartadas).toEqual([]);
+    expect(v.inversiones).toHaveLength(l.vigentes.length);
+    expect(e.eventos).toHaveLength(l.eventos.length);
+  });
+
+  it("no aparece ninguna CLABE, cuenta, banco ni URL en ninguna parte", () => {
+    const texto = JSON.stringify(l);
+    expect(texto).not.toMatch(/clabe|cuenta|banco|tarjeta/i);
+    expect(texto).not.toMatch(/postgres(ql)?:\/\/|https?:\/\/|www\.|@/i);
   });
 
   it("es determinista y no crea ningún pool", () => {
