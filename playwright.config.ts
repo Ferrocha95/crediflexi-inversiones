@@ -43,7 +43,13 @@ export default defineConfig({
   webServer: {
     command: `npm run build && npm run start -- -p ${PUERTO}`,
     url: `http://127.0.0.1:${PUERTO}/acceso`,
-    reuseExistingServer: !process.env.CI,
+    // Siempre un servidor nuevo, con el entorno de abajo (decisión del 10/12/2026):
+    // reutilizar uno ya abierto podría traer otra PLATAFORMA_DB_URL.
+    reuseExistingServer: false,
     timeout: 240_000,
+    // Datos SINTÉTICOS de la plataforma: el servidor de pruebas nunca se conecta a
+    // la plataforma. Playwright pone esta variable sobre la del proceso y next
+    // start no la pisa con .env.local (tests/unit/plataforma/playwright.test.ts).
+    env: { PLATAFORMA_DB_URL: "sintetica" },
   },
 });
