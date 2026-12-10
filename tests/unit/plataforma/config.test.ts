@@ -70,8 +70,11 @@ describe("resolverFuente fuera de producción (candado D1)", () => {
 });
 
 describe("resolverFuente en producción", () => {
-  it("una URL válida con sslmode=require es la fuente real", () => {
-    expect(resolverFuente(URL_REAL, "produccion")).toEqual({ tipo: "real", url: URL_REAL });
+  it("una URL válida con sslmode=require es la fuente real, y el resultado NO trae la URL (db.ts la lee del entorno)", () => {
+    const f = resolverFuente(URL_REAL, "produccion");
+    expect(f).toEqual({ tipo: "real" });
+    sinUrl(f);
+    expect(JSON.stringify(f)).not.toContain("postgresql://");
   });
 
   it("sin variable: error claro de configuración, sin datos sintéticos", () => {
@@ -88,8 +91,13 @@ describe("resolverFuente en producción", () => {
     expect(f.tipo === "error" && f.mensaje).toMatch(/sintétic/);
   });
 
-  it("«desactivada» también vale en producción", () => {
-    expect(resolverFuente("desactivada", "produccion")).toEqual({ tipo: "desactivada" });
+  it("«desactivada» NO vale en producción: error claro en español (solo se acepta fuera de producción)", () => {
+    for (const valor of ["desactivada", " Desactivada "]) {
+      const f = resolverFuente(valor, "produccion");
+      expect(f.tipo).toBe("error");
+      expect(f.tipo === "error" && f.mensaje).toMatch(/desactivada/);
+      expect(f.tipo === "error" && f.mensaje).toMatch(/producción/);
+    }
   });
 
   it("rechaza lo que apaga la verificación del certificado, sin repetir la URL", () => {
