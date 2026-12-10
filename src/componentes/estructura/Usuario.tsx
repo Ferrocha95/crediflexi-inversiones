@@ -4,7 +4,8 @@ import { LogOut } from "lucide-react";
 import { cerrarSesion } from "../../app/acceso/acciones";
 import { TEXTOS_ESTRUCTURA as T } from "./textos";
 
-export type RolUsuario = "DIRECTOR_REGIONAL" | "GERENTE" | "EJECUTIVO";
+/** Incluye EXTERNO (existe en la base desde el 17/11/2026); el tipo Rol de la sesión todavía no lo tiene. */
+export type RolUsuario = "DIRECTOR_REGIONAL" | "GERENTE" | "EJECUTIVO" | "EXTERNO";
 
 /** Lo único del usuario que llega al navegador: sin ids ni correo. */
 export interface UsuarioMenu {
@@ -19,6 +20,7 @@ const ROLES: Record<RolUsuario, string> = {
   DIRECTOR_REGIONAL: "Director regional",
   GERENTE: "Gerente",
   EJECUTIVO: "Ejecutivo",
+  EXTERNO: "Externo",
 };
 
 export function rolLegible(rol: RolUsuario): string {

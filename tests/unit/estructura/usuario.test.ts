@@ -20,8 +20,15 @@ describe("rolLegible", () => {
     ["DIRECTOR_REGIONAL", "Director regional"],
     ["GERENTE", "Gerente"],
     ["EJECUTIVO", "Ejecutivo"],
+    ["EXTERNO", "Externo"],
   ] as const)("%s se lee %s", (rol, texto) => {
     expect(rolLegible(rol)).toBe(texto);
+  });
+
+  it("un usuario EXTERNO muestra «Externo» en el menú (no el rol en mayúsculas ni vacío)", () => {
+    const html = renderToStaticMarkup(createElement(BloqueUsuario, { usuario: { ...USUARIO, rol: "EXTERNO" } }));
+    expect(html).toContain(">Externo<");
+    expect(html).not.toContain("EXTERNO");
   });
 });
 
