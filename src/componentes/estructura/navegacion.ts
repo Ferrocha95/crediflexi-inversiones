@@ -1,4 +1,5 @@
 import { CalendarDays, Calculator, HandCoins, Kanban, Library, SlidersHorizontal, Target, TrendingUp, UserCog, Wallet, type LucideIcon } from "lucide-react";
+import { puedeVerPlataforma } from "../../aplicacion/plataforma/acceso";
 
 export interface Destino {
   readonly ruta: string;
@@ -8,9 +9,11 @@ export interface Destino {
   readonly Icono: LucideIcon;
   /** false: se muestra como "Próximamente" y no navega. */
   readonly disponible: boolean;
+  /** true: muestra datos de la plataforma; solo lo ve quien cumple puedeVerPlataforma (Director Regional o Gerente). */
+  readonly soloPlataforma?: boolean;
 }
 
-/** Destinos del menú, en orden. Hoy existen el cotizador, el pipeline, las comisiones, el Plan semanal y la Cartera (básicos, con datos de ejemplo) y la Biblioteca. */
+/** Destinos del menú, en orden. Hoy existen el cotizador, el pipeline, las comisiones, el Plan semanal, la Cartera (datos de la plataforma, solo Director Regional y Gerente) y la Biblioteca. */
 export const DESTINOS: readonly Destino[] = [
   { ruta: "/cotizador", etiqueta: "Cotizador", corta: "Cotizador", Icono: Calculator, disponible: true },
   { ruta: "/pipeline", etiqueta: "Pipeline", corta: "Pipeline", Icono: Kanban, disponible: true },
@@ -18,7 +21,7 @@ export const DESTINOS: readonly Destino[] = [
   { ruta: "/plan-semanal", etiqueta: "Plan semanal", corta: "Plan", Icono: CalendarDays, disponible: true },
   { ruta: "/proyeccion", etiqueta: "Proyección", corta: "Proyección", Icono: TrendingUp, disponible: false },
   { ruta: "/metas", etiqueta: "Metas", corta: "Metas", Icono: Target, disponible: false },
-  { ruta: "/cartera", etiqueta: "Cartera", corta: "Cartera", Icono: Wallet, disponible: true },
+  { ruta: "/cartera", etiqueta: "Cartera", corta: "Cartera", Icono: Wallet, disponible: true, soloPlataforma: true },
   { ruta: "/biblioteca", etiqueta: "Biblioteca", corta: "Biblioteca", Icono: Library, disponible: true },
 ];
 
@@ -38,9 +41,14 @@ export function puedeAdministrarCuentas(usuario: { readonly rol: string; readonl
   return usuario.rol === "DIRECTOR_REGIONAL" || usuario.sistemas;
 }
 
-/** Los destinos del menú para este usuario: los de siempre y, si puede administrar, /cuentas y /parametros al final. */
+/**
+ * Los destinos del menú para este usuario: los de siempre (sin los de la plataforma
+ * si no puede verlos) y, si puede administrar, /cuentas y /parametros al final.
+ * Es solo visual: cada página revisa el permiso en el servidor.
+ */
 export function destinosVisibles(usuario: { readonly rol: string; readonly sistemas: boolean }): readonly Destino[] {
-  return puedeAdministrarCuentas(usuario) ? [...DESTINOS, DESTINO_CUENTAS, DESTINO_PARAMETROS] : DESTINOS;
+  const base = DESTINOS.filter((d) => d.soloPlataforma !== true || puedeVerPlataforma(usuario));
+  return puedeAdministrarCuentas(usuario) ? [...base, DESTINO_CUENTAS, DESTINO_PARAMETROS] : base;
 }
 
 /** Cuántos destinos caben en la barra inferior del celular; el resto va en "Más". */

@@ -21,7 +21,15 @@ describe("administrar cuentas en el menú (R6)", () => {
     expect(admin.map((d) => d.ruta)).toContain("/cuentas");
     const ejecutiva = destinosVisibles({ rol: "EJECUTIVO", sistemas: false });
     expect(ejecutiva.map((d) => d.ruta)).not.toContain("/cuentas");
-    expect(ejecutiva.map((d) => d.ruta)).toEqual(DESTINOS.map((d) => d.ruta));
+    // /cartera muestra datos de la plataforma: solo Director Regional y Gerente (decisión del 10/12/2026).
+    expect(ejecutiva.map((d) => d.ruta)).toEqual(DESTINOS.map((d) => d.ruta).filter((r) => r !== "/cartera"));
+  });
+
+  it("Cartera (datos de la plataforma) en el menú: Director y Gerente sí; Ejecutivo y Externo no, aunque tengan la bandera Sistemas", () => {
+    expect(destinosVisibles({ rol: "GERENTE", sistemas: false }).map((d) => d.ruta)).toContain("/cartera");
+    expect(destinosVisibles({ rol: "DIRECTOR_REGIONAL", sistemas: false }).map((d) => d.ruta)).toContain("/cartera");
+    expect(destinosVisibles({ rol: "EJECUTIVO", sistemas: true }).map((d) => d.ruta)).not.toContain("/cartera");
+    expect(destinosVisibles({ rol: "EXTERNO", sistemas: true }).map((d) => d.ruta)).not.toContain("/cartera");
   });
 
   it("destinosVisibles agrega /parametros (vista preliminar) solo a quien puede administrar", () => {

@@ -52,7 +52,8 @@ test.describe("2. teclado en el menú", () => {
     await expect(page.locator(":focus")).toHaveAccessibleName("Crediflexi, ir al inicio");
 
     const menu = page.getByRole("navigation", { name: "Navegación principal" }).first();
-    const esperados = ["Cotizador", "Pipeline", "Comisiones", "Plan semanal", "Proyección", "Metas", "Cartera", "Biblioteca"];
+    // La usuaria principal es EJECUTIVO: no ve Cartera (datos de la plataforma, solo Director Regional y Sistemas).
+    const esperados = ["Cotizador", "Pipeline", "Comisiones", "Plan semanal", "Proyección", "Metas", "Biblioteca"];
     for (const nombre of esperados) {
       await page.keyboard.press("Tab");
       const enfocado = page.locator(":focus");
@@ -65,7 +66,7 @@ test.describe("2. teclado en el menú", () => {
     await expect(menu.getByRole("link", { name: "Pipeline" })).toHaveAttribute("href", "/pipeline");
     await expect(menu.getByRole("link", { name: "Comisiones" })).toHaveAttribute("href", "/comisiones");
     await expect(menu.getByRole("link", { name: "Plan semanal" })).toHaveAttribute("href", "/plan-semanal");
-    await expect(menu.getByRole("link", { name: "Cartera" })).toHaveAttribute("href", "/cartera");
+    await expect(menu.getByRole("link", { name: "Cartera" })).toHaveCount(0);
     await expect(menu.getByRole("link", { name: "Biblioteca" })).toHaveAttribute("href", "/biblioteca");
     await expect(menu.getByRole("button", { name: /Biblioteca/ })).toHaveCount(0);
 
@@ -115,7 +116,7 @@ test.describe("2. teclado en el menú", () => {
       await expect(dialogo.getByRole("button", { name: `${nombre}, Próximamente` })).toHaveAttribute("aria-disabled", "true");
       await expect(dialogo.getByRole("link", { name: new RegExp(nombre) })).toHaveCount(0);
     }
-    await expect(dialogo.getByRole("link", { name: "Cartera" })).toHaveAttribute("href", "/cartera");
+    await expect(dialogo.getByRole("link", { name: "Cartera" })).toHaveCount(0);
     await expect(dialogo.getByRole("link", { name: "Biblioteca" })).toHaveAttribute("href", "/biblioteca");
     await expect(dialogo.getByRole("button", { name: /Biblioteca/ })).toHaveCount(0);
     await sinViolaciones(page);

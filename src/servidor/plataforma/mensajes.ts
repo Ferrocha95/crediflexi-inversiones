@@ -66,6 +66,10 @@ export function mensajeDeCodigo(codigo: string): string {
 export const TEXTOS = {
   saldoAlCorte: "Saldo al corte",
   montoApertura: "Monto de apertura",
+  montoEvento: "Monto del evento",
+  sinPermisoTitulo: "Sin permiso",
+  sinPermisoDetalle:
+    "Esta pantalla muestra datos de la plataforma y solo la ven el Director Regional y los gerentes. Si necesitas verla, habla con tu gerente o con Sistemas.",
   sinCorte: "La plataforma todavía no tiene inversiones cargadas: no hay fecha de corte.",
   desactivada: "La lectura de la plataforma está desactivada en este entorno (pruebas).",
   /** "Datos de la plataforma al …" */
@@ -77,4 +81,13 @@ export const TEXTOS = {
   variosCortes: (corteLegible: string, cortes: number): string =>
     `La plataforma trae ${cortes} cortes distintos; se muestra solo el más reciente, del ${corteLegible}.`,
   sinteticos: "Datos sintéticos de desarrollo: nombres y montos inventados, no son de la plataforma.",
+} as const;
+
+/** Textos de las filas omitidas (reciben conteos, no fechas). */
+export const TEXTOS_DESCARTADAS = {
+  /** Aviso de filas que no se pudieron leer (va junto al aviso del corte). */
+  aviso: (omitidas: number, total: number): string =>
+    `Se omitieron ${omitidas} de ${total} filas de la plataforma porque no se pudieron leer. Los totales no las incluyen.`,
+  /** Después de los primeros renglones de la lista de filas omitidas. */
+  yMas: (restantes: number): string => `… y ${restantes} más.`,
 } as const;
