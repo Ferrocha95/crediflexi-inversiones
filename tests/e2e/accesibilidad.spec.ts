@@ -70,7 +70,10 @@ test.describe("2. teclado en el menú", () => {
     await expect(menu.getByRole("link", { name: "Biblioteca" })).toHaveAttribute("href", "/biblioteca");
     await expect(menu.getByRole("button", { name: /Biblioteca/ })).toHaveCount(0);
 
-    for (const nombre of ["Proyección", "Metas"]) {
+    // Rebanada 1: «Proyección» es la sección de /plan-semanal; solo «Metas» sigue en Próximamente.
+    await expect(menu.getByRole("link", { name: "Proyección" })).toHaveAttribute("href", "/plan-semanal#proyeccion");
+    await expect(menu.getByRole("button", { name: /Proyección/ })).toHaveCount(0);
+    for (const nombre of ["Metas"]) {
       const b = menu.getByRole("button", { name: new RegExp(nombre) });
       await expect(b).toHaveAttribute("aria-disabled", "true");
       await expect(b).toContainText("Próximamente");
@@ -78,7 +81,7 @@ test.describe("2. teclado en el menú", () => {
     }
 
     // Enter sobre un destino "Próximamente" no navega.
-    await menu.getByRole("button", { name: /Proyección/ }).focus();
+    await menu.getByRole("button", { name: /Metas/ }).focus();
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/cotizador$/);
   });
@@ -112,6 +115,7 @@ test.describe("2. teclado en el menú", () => {
     await page.keyboard.press("Enter");
     const dialogo = page.getByRole("dialog", { name: "Más secciones" });
     await expect(dialogo).toBeVisible();
+    await expect(dialogo.getByRole("link", { name: "Proyección" })).toHaveAttribute("href", "/plan-semanal#proyeccion");
     for (const nombre of ["Metas"]) {
       await expect(dialogo.getByRole("button", { name: `${nombre}, Próximamente` })).toHaveAttribute("aria-disabled", "true");
       await expect(dialogo.getByRole("link", { name: new RegExp(nombre) })).toHaveCount(0);

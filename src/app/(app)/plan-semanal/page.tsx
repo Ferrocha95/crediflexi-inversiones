@@ -1,13 +1,27 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import type { ReactNode } from "react";
-import { calcularAvance, totalesProyeccion } from "../../../aplicacion/planSemanal/avance";
+import { calcularAvance } from "../../../aplicacion/planSemanal/avance";
+import { armarProyeccion, esUuid, semanaDelPlan } from "../../../aplicacion/planSemanal/proyeccion";
 import { fechaDeTextoIso } from "../../../aplicacion/fecha";
 import { formatearPesos } from "../../../domain/comun/formato";
 import { ROUND_HALF_UP } from "../../../domain/comun/decimal";
+import { BotonVersionNueva } from "../../../componentes/planSemanal/BotonVersionNueva";
+import { ProveedorEdicionProyeccion } from "../../../componentes/planSemanal/EdicionProyeccion";
+import { FormularioProyeccion } from "../../../componentes/planSemanal/FormularioProyeccion";
+import { SelectorDuenoProyeccion } from "../../../componentes/planSemanal/SelectorDuenoProyeccion";
+import { TablaProyeccionGuardada } from "../../../componentes/planSemanal/TablaProyeccionGuardada";
 import { Aviso } from "../../../componentes/ui/Aviso";
 import { leerPlanSemanal, type PlanSemanal } from "../../../servidor/excel/planSemanal";
-import { exigirUsuario } from "../../../servidor/sesion";
+import { leerParametrosProyeccion } from "../../../servidor/parametros";
+import {
+  leerVersiones,
+  listarDuenosVisibles,
+  listarProspectosElegibles,
+  MENSAJE_ERROR_LECTURA_PROYECCION,
+} from "../../../servidor/planSemanal/proyeccion";
+import { exigirUsuario, type UsuarioSesion } from "../../../servidor/sesion";
+import { crearClienteServidor } from "../../../servidor/supabase/servidor";
 
 export const metadata: Metadata = {
   title: "Plan semanal · Crediflexi Inversiones",
@@ -20,31 +34,44 @@ export const metadata: Metadata = {
  * su avance (captado ÷ meta × 100), captado por día (desglose informativo dentro
  * del mes, no una submeta), proyección con total simple y ponderado, y el plan de
  * lunes a viernes. Sin base de datos ni sincronización.
+ * Rebanada 1, «Proyección guardada» (10/12/2026): la sección Proyección ya no
+ * sale del archivo de ejemplo sino de la base, para la semana del plan (la
+ * siguiente, la que se manda el viernes). Solo el dueño la edita; su gerente y
+ * el Director Regional de su organización la ven.
  * La meta es mensual (confirmado con Félix, 2/12/2026); no se deriva una meta
  * semanal. Que meta y captado vengan en esa hoja sigue siendo un SUPUESTO de
  * formato (FORMATOS_EXCEL.md §5); lo captado deberá salir de Cartera.
  */
-export default async function PaginaPlanSemanal() {
-  await exigirUsuario();
+export default async function PaginaPlanSemanal({
+  searchParams,
+}: {
+  searchParams: Promise<{ ejecutivo?: string | string[] }>;
+}) {
+  const usuario = await exigirUsuario();
   await connection();
 
-  const resultado = await leerPlanSemanal();
+  const [resultado, { ejecutivo }] = await Promise.all([leerPlanSemanal(), searchParams]);
+  const proyeccion = <SeccionProyeccion usuario={usuario} pedido={typeof ejecutivo === "string" ? ejecutivo : undefined} />;
 
   return (
     <div className="flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-6 sm:px-8 sm:py-8">
       <h1 className="text-4xl font-extrabold tracking-tight">Plan semanal y proyección</h1>
 
       <Aviso tono="info" titulo="Datos de ejemplo (sintéticos)">
-        Esta vista lee un archivo de ejemplo con nombres y montos inventados. Todavía no se conecta al archivo real
-        ni se actualiza sola. La meta mensual y lo captado vienen de una hoja cuyo formato está por confirmar.
+        La meta mensual, lo captado y el plan de lunes a viernes salen de un archivo de ejemplo con nombres y montos
+        inventados; todavía no se conectan al archivo real ni se actualizan solos, y la hoja de la meta y lo captado
+        tiene un formato por confirmar. La proyección semanal sí se guarda en el sistema.
       </Aviso>
 
       {resultado.ok ? (
-        <Contenido plan={resultado.plan} />
+        <Contenido plan={resultado.plan} proyeccion={proyeccion} />
       ) : (
-        <Aviso role="alert" tono="error" titulo="No se pudo leer el archivo de plan semanal">
-          {resultado.mensaje}
-        </Aviso>
+        <>
+          <Aviso role="alert" tono="error" titulo="No se pudo leer el archivo de plan semanal">
+            {resultado.mensaje}
+          </Aviso>
+          {proyeccion}
+        </>
       )}
     </div>
   );
@@ -66,9 +93,8 @@ function TablaDesplazable({ etiqueta, children }: { readonly etiqueta: string; r
   );
 }
 
-function Contenido({ plan }: { readonly plan: PlanSemanal }) {
+function Contenido({ plan, proyeccion }: { readonly plan: PlanSemanal; readonly proyeccion: ReactNode }) {
   const avance = plan.meta !== null ? calcularAvance(plan.meta, plan.captadoPorDia) : null;
-  const totales = totalesProyeccion(plan.proyeccion);
   const semana =
     plan.dias.length > 0 && plan.dias[0].fecha && plan.dias[plan.dias.length - 1].fecha
       ? `Semana del ${fechaDeTextoIso(plan.dias[0].fecha)} al ${fechaDeTextoIso(plan.dias[plan.dias.length - 1].fecha!)}`
@@ -163,50 +189,7 @@ function Contenido({ plan }: { readonly plan: PlanSemanal }) {
         </section>
       )}
 
-      {/* Proyección */}
-      <section aria-labelledby="titulo-proyeccion" className="flex flex-col gap-3">
-        <h2 id="titulo-proyeccion" className="text-2xl font-bold tracking-tight">
-          Proyección semanal
-        </h2>
-        {plan.proyeccion.length === 0 ? (
-          <p className="text-hielo">El archivo no trae filas de proyección.</p>
-        ) : (
-          <>
-            <TablaDesplazable etiqueta="Tabla de proyección semanal">
-              <table className="w-full border-collapse text-left">
-                <caption className="sr-only">Proyección semanal</caption>
-                <thead>
-                  <tr className="border-b border-hielo/25 text-sm text-hielo">
-                    <th scope="col" className="py-2 pr-4 font-semibold">Fecha</th>
-                    <th scope="col" className="py-2 pr-4 font-semibold">Inversionista</th>
-                    <th scope="col" className="py-2 pr-4 text-right font-semibold">Cantidad</th>
-                    <th scope="col" className="py-2 pr-4 text-right font-semibold">% cierre</th>
-                    <th scope="col" className="py-2 pr-4 text-right font-semibold">Ponderado</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {plan.proyeccion.map((f, i) => (
-                    <tr key={`${f.fecha}-${i}`} className="border-b border-hielo/10">
-                      <td className="py-3 pr-4 whitespace-nowrap">{fechaDeTextoIso(f.fecha)}</td>
-                      <td className="py-3 pr-4 text-hielo">{f.inversionista}</td>
-                      <td className="py-3 pr-4 text-right whitespace-nowrap tabular-nums">{formatearPesos(f.cantidad)}</td>
-                      <td className="py-3 pr-4 text-right tabular-nums">{pct(f.cierre.times(100))}</td>
-                      <td className="py-3 pr-4 text-right whitespace-nowrap tabular-nums">
-                        {formatearPesos(f.cantidad.times(f.cierre))}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </TablaDesplazable>
-            <p className="text-sm text-hielo">
-              Total simple (el del Excel): <strong className="text-blanco">{formatearPesos(totales.simple)}</strong> ·
-              Total ponderado (cantidad × % cierre, solo en pantalla):{" "}
-              <strong className="text-blanco">{formatearPesos(totales.ponderado)}</strong>
-            </p>
-          </>
-        )}
-      </section>
+      {proyeccion}
 
       {/* Plan de lunes a viernes */}
       {plan.horas.length > 0 && (
@@ -264,5 +247,102 @@ function Contenido({ plan }: { readonly plan: PlanSemanal }) {
         </Aviso>
       )}
     </>
+  );
+}
+
+/** Roles que revisan la proyección de otros (solo lectura en esta rebanada). */
+const REVISAN = new Set(["GERENTE", "DIRECTOR_REGIONAL"]);
+
+/**
+ * Sección «Proyección» (destino del menú: /plan-semanal#proyeccion). Semana del
+ * plan, versiones de la persona elegida (la propia por omisión) y, si es su
+ * propio borrador, el formulario y la tabla editable.
+ */
+async function SeccionProyeccion({ usuario, pedido }: { readonly usuario: UsuarioSesion; readonly pedido: string | undefined }) {
+  const semana = semanaDelPlan(new Date());
+  const encabezado = (
+    <>
+      <h2 id="titulo-proyeccion" className="text-2xl font-bold tracking-tight">
+        Proyección semanal
+      </h2>
+      <p className="text-hielo">
+        Semana del plan: del {fechaDeTextoIso(semana.lunes)} al {fechaDeTextoIso(semana.viernes)} (la que se manda el viernes).
+      </p>
+    </>
+  );
+
+  let datos;
+  try {
+    const cliente = await crearClienteServidor();
+    const revisa = REVISAN.has(usuario.rol);
+    const duenos = revisa ? await listarDuenosVisibles(cliente, usuario.id, semana.lunes) : [];
+    const duenoId = revisa && esUuid(pedido) && duenos.some((d) => d.id === pedido) ? pedido : usuario.id;
+    const propia = duenoId === usuario.id;
+    const [versiones, prospectos, parametros] = await Promise.all([
+      leerVersiones(cliente, duenoId, semana.lunes),
+      propia ? listarProspectosElegibles(cliente, usuario.id) : Promise.resolve([]),
+      leerParametrosProyeccion(),
+    ]);
+    datos = { revisa, duenos, duenoId, propia, versiones, prospectos, parametros };
+  } catch {
+    return (
+      <section id="proyeccion" aria-labelledby="titulo-proyeccion" className="flex scroll-mt-6 flex-col gap-3">
+        {encabezado}
+        <Aviso role="alert" tono="error" titulo="No se pudo leer la proyección">
+          {MENSAJE_ERROR_LECTURA_PROYECCION}
+        </Aviso>
+      </section>
+    );
+  }
+
+  const { revisa, duenos, duenoId, propia, versiones, prospectos, parametros } = datos;
+  const ultima = versiones.at(-1);
+  const anteriores = versiones.slice(0, -1).reverse();
+  const editable = propia && (ultima === undefined || ultima.estado === "borrador");
+  const filasUltima = ultima?.filas ?? [];
+
+  return (
+    <section id="proyeccion" aria-labelledby="titulo-proyeccion" className="flex scroll-mt-6 flex-col gap-4">
+      {encabezado}
+      {revisa && <SelectorDuenoProyeccion duenos={duenos} actual={propia ? "" : duenoId} />}
+      {ultima && (
+        <p className="text-sm text-hielo">
+          Versión {ultima.numero} · {ultima.estado === "enviada" ? "enviada, ya no cambia" : "borrador"}
+        </p>
+      )}
+      <ProveedorEdicionProyeccion>
+        {editable &&
+          (parametros.ok ? (
+            <FormularioProyeccion
+              prospectos={prospectos}
+              opcionesCierre={parametros.valor.opcionesCierre}
+              semana={semana}
+              filas={filasUltima.map((f) => ({
+                id: f.id,
+                prospectoId: f.prospectoId,
+                fecha: f.fecha,
+                cantidad: f.cantidad.toFixed(2),
+                cierre: f.cierre.toString(),
+              }))}
+            />
+          ) : (
+            <Aviso role="alert" tono="error" titulo="No se pudieron leer las opciones del % de cierre">
+              {parametros.error.mensaje}
+            </Aviso>
+          ))}
+        <TablaProyeccionGuardada vista={armarProyeccion(filasUltima)} editable={editable && parametros.ok} />
+      </ProveedorEdicionProyeccion>
+      {propia && ultima?.estado === "enviada" && <BotonVersionNueva />}
+      {anteriores.map((v) => (
+        <details key={v.id} className="rounded-xl border border-hielo/20 p-4">
+          <summary className="cursor-pointer font-semibold">
+            Versión {v.numero} ({v.estado === "enviada" ? "enviada" : "borrador"})
+          </summary>
+          <div className="mt-3">
+            <TablaProyeccionGuardada vista={armarProyeccion(v.filas)} editable={false} titulo={`Tabla de la versión ${v.numero}`} />
+          </div>
+        </details>
+      ))}
+    </section>
   );
 }

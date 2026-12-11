@@ -53,6 +53,7 @@ describe("cada punto de entrada bajo src/app/(app) comprueba al usuario", () => 
       "src/app/(app)/cuentas/acciones.ts",
       "src/app/(app)/cuentas/nueva/acciones.ts",
       "src/app/(app)/pipeline/acciones.ts",
+      "src/app/(app)/plan-semanal/acciones.ts",
     ]);
   });
 

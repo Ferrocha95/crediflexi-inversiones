@@ -32,6 +32,7 @@ const prospectosCreados: string[] = [];
 const filasCreadas: string[] = [];
 const carpetasCreadas: string[] = [];
 const objetosCreados: string[] = [];
+const versionesCreadas: string[] = [];
 
 beforeAll(async () => {
   for (const actor of ["E1", "G1", "D1"] as const) aal1[actor] = await comoUsuarioSinFactor(actor);
@@ -43,6 +44,8 @@ afterEach(async () => {
   const anotar = (accion: string, e: { message: string } | null) => {
     if (e) errores.push(`${accion}: ${e.message}`);
   };
+  // proyeccion_filas.prospecto_id es "on delete restrict": las versiones (y sus filas, en cascada) van antes que los prospectos.
+  if (versionesCreadas.length > 0) anotar("borrar proyecciones", (await admin.from("proyeccion_versiones").delete().in("id", versionesCreadas)).error);
   if (prospectosCreados.length > 0) anotar("borrar prospectos", (await admin.from("prospectos").delete().in("id", prospectosCreados)).error);
   // biblioteca.carpeta_id es "on delete restrict": los elementos van primero.
   if (filasCreadas.length > 0) anotar("borrar filas", (await admin.from("biblioteca").delete().in("id", filasCreadas)).error);
@@ -52,6 +55,7 @@ afterEach(async () => {
   filasCreadas.length = 0;
   carpetasCreadas.length = 0;
   objetosCreados.length = 0;
+  versionesCreadas.length = 0;
   if (errores.length > 0) throw new Error(`La limpieza de la prueba quedó incompleta (${errores.join("; ")}).`);
 });
 
@@ -86,6 +90,21 @@ async function existeObjeto(ruta: string): Promise<boolean> {
   return error === null && data !== null;
 }
 
+/** Proyección (versión borrador con una fila) creada por el administrador a nombre de E1, con su prospecto PE1. Datos sintéticos. */
+async function crearProyeccion(): Promise<void> {
+  const version = await admin
+    .from("proyeccion_versiones")
+    .insert({ ejecutivo_id: ids().idsUsuarios.E1, semana: "2026-12-14", numero: 1 })
+    .select("id")
+    .single();
+  if (version.error) throw new Error(`No se pudo crear una versión de proyección de prueba: ${version.error.message}`);
+  versionesCreadas.push(version.data.id as string);
+  const fila = await admin
+    .from("proyeccion_filas")
+    .insert({ version_id: version.data.id, prospecto_id: ids().idsProspectos.PE1, fecha: "2026-12-15", cantidad: "1000.00", cierre: 50 });
+  if (fila.error) throw new Error(`No se pudo crear una fila de proyección de prueba: ${fila.error.message}`);
+}
+
 /** Fila de biblioteca (enlace) creada por el administrador en la organización A, a nombre de G1. */
 async function crearFila(): Promise<string> {
   const { data, error } = await admin
@@ -117,10 +136,11 @@ async function archivadoEn(tabla: "biblioteca" | "biblioteca_carpetas", id: stri
 }
 
 describe("MFA en la base: lecturas con aal1", () => {
-  for (const tabla of ["organizaciones", "sucursales", "usuarios", "prospectos", "biblioteca", "biblioteca_carpetas"] as const) {
+  for (const tabla of ["organizaciones", "sucursales", "usuarios", "prospectos", "biblioteca", "biblioteca_carpetas", "proyeccion_versiones", "proyeccion_filas"] as const) {
     it(`${tabla}: con aal1 no ve ninguna fila`, async () => {
       if (tabla === "biblioteca") await crearFila();
       if (tabla === "biblioteca_carpetas") await crearCarpeta();
+      if (tabla === "proyeccion_versiones" || tabla === "proyeccion_filas") await crearProyeccion();
       const { data, error } = await aal1.D1.from(tabla).select("id");
       expect(error).toBeNull();
       expect(data).toEqual([]);

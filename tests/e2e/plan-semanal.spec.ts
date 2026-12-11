@@ -1,6 +1,9 @@
 import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { semanaDelPlan } from "../../src/aplicacion/planSemanal/proyeccion";
+import { sumarDias } from "../../src/aplicacion/pipeline/semana";
+import { correoUnico, crearProspectoE2E, crearUsuarioE2E, entrar } from "./usuarios";
 
 // Plan semanal y proyección, básico/visual (1/12/2026): prueba mínima con la
 // sesión del usuario principal e2e, sobre el ejemplo SINTÉTICO del repositorio
@@ -38,6 +41,91 @@ test("el Plan semanal muestra el aviso de ejemplo, la meta mensual, lo captado d
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByRole("heading", { level: 1, name: "Plan semanal y proyección" })).toBeVisible();
   await sinViolaciones(page);
+});
+
+// Rebanada 1, «Proyección guardada»: el ejecutivo dueño captura la proyección de la
+// semana del plan (la siguiente, la del viernes) eligiendo un prospecto de su
+// pipeline; su gerente la ve sin poder editarla. Datos sintéticos.
+test.describe("proyección guardada", () => {
+  test("el ejecutivo agrega, edita y borra filas; ve el total simple, el ponderado y el desglose; sin violaciones de axe (1280 y 390)", async ({ page }) => {
+    const gerente = await crearUsuarioE2E({ correo: correoUnico("ger.proy"), nombre: `Ger Proyeccion ${Date.now()}`, rol: "GERENTE" });
+    const ejecutivo = await crearUsuarioE2E({ correo: correoUnico("ej.proy"), nombre: `Ej Proyeccion ${Date.now()}`, rol: "EJECUTIVO", jefeId: gerente.usuarioId });
+    const nombre = `Prospecto Sintético Proyección ${Date.now()}`;
+    await crearProspectoE2E({ ejecutivoId: ejecutivo.usuarioId, nombre, contacto: "5512340001", estatus: "NO_INTERESADO" });
+    const semana = semanaDelPlan(new Date());
+
+    await entrar(page, ejecutivo.correo, ejecutivo.contrasena);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto("/plan-semanal#proyeccion");
+    const seccion = page.locator("section#proyeccion");
+    await expect(seccion.getByRole("heading", { level: 2, name: "Proyección semanal" })).toBeVisible();
+
+    // El inversionista solo se elige de los prospectos del pipeline (no hay campo de texto libre).
+    await expect(seccion.getByRole("textbox", { name: /Inversionista/ })).toHaveCount(0);
+    await seccion.getByLabel("Inversionista").selectOption({ label: nombre });
+    await seccion.getByLabel("Fecha").fill(semana.lunes);
+    await seccion.getByLabel("Cantidad").fill("10000.05");
+    const opciones = await seccion.getByLabel("% de cierre").locator("option").allTextContents();
+    expect(opciones.filter((o) => /%$/.test(o.trim()))).toEqual(["0%", "10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%"]);
+    await seccion.getByLabel("% de cierre").selectOption({ label: "50%" });
+    await seccion.getByRole("button", { name: "Agregar a la proyección" }).click();
+
+    await expect(seccion.getByRole("cell", { name: nombre })).toBeVisible();
+    await expect(seccion.getByText("$10,000.05 × 50% = $5,000.03")).toBeVisible();
+    await expect(seccion.getByText("Total simple")).toBeVisible();
+    await expect(seccion.getByText("Total ponderado")).toBeVisible();
+    await sinViolaciones(page);
+
+    // Una fecha fuera de la semana del plan se rechaza con un mensaje claro.
+    await seccion.getByLabel("Inversionista").selectOption({ label: nombre });
+    await seccion.getByLabel("Fecha").fill(sumarDias(semana.viernes, 1));
+    await seccion.getByLabel("Cantidad").fill("1");
+    await seccion.getByLabel("% de cierre").selectOption({ label: "0%" });
+    await seccion.getByRole("button", { name: "Agregar a la proyección" }).click();
+    await expect(seccion.getByRole("alert")).toContainText(/semana del plan/);
+
+    // Editar el % de la fila.
+    await seccion.getByRole("button", { name: `Editar la fila de ${nombre}` }).click();
+    await seccion.getByLabel("% de cierre").selectOption({ label: "100%" });
+    await seccion.getByRole("button", { name: "Guardar cambios" }).click();
+    await expect(seccion.getByText("$10,000.05 × 100% = $10,000.05")).toBeVisible();
+
+    // Borrar la fila.
+    await seccion.getByRole("button", { name: `Borrar la fila de ${nombre}` }).click();
+    await expect(seccion.getByText("Todavía no hay filas en la proyección de esta semana.")).toBeVisible();
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await sinViolaciones(page);
+  });
+
+  test("el gerente ve la proyección de su ejecutivo, sin botones para editarla", async ({ page, browser }) => {
+    const gerente = await crearUsuarioE2E({ correo: correoUnico("ger.proy2"), nombre: `Ger Proyeccion ${Date.now()}`, rol: "GERENTE" });
+    const ejecutivo = await crearUsuarioE2E({ correo: correoUnico("ej.proy2"), nombre: `Ej Proyeccion ${Date.now()}`, rol: "EJECUTIVO", jefeId: gerente.usuarioId });
+    const nombre = `Prospecto Sintético Equipo ${Date.now()}`;
+    await crearProspectoE2E({ ejecutivoId: ejecutivo.usuarioId, nombre, contacto: "5512340002", estatus: "INTERESADO" });
+    const semana = semanaDelPlan(new Date());
+
+    const contexto = await browser.newContext();
+    const paginaEjecutivo = await contexto.newPage();
+    await entrar(paginaEjecutivo, ejecutivo.correo, ejecutivo.contrasena);
+    await paginaEjecutivo.goto("/plan-semanal#proyeccion");
+    const suya = paginaEjecutivo.locator("section#proyeccion");
+    await suya.getByLabel("Inversionista").selectOption({ label: nombre });
+    await suya.getByLabel("Fecha").fill(semana.lunes);
+    await suya.getByLabel("Cantidad").fill("2000");
+    await suya.getByLabel("% de cierre").selectOption({ label: "30%" });
+    await suya.getByRole("button", { name: "Agregar a la proyección" }).click();
+    await expect(suya.getByRole("cell", { name: nombre })).toBeVisible();
+    await contexto.close();
+
+    await entrar(page, gerente.correo, gerente.contrasena);
+    await page.goto("/plan-semanal#proyeccion");
+    const seccion = page.locator("section#proyeccion");
+    await seccion.getByLabel("Ejecutivo").selectOption({ value: ejecutivo.usuarioId });
+    await expect(seccion.getByRole("cell", { name: nombre })).toBeVisible();
+    await expect(seccion.getByText("$2,000.00 × 30% = $600.00")).toBeVisible();
+    await expect(seccion.getByRole("button", { name: /Editar la fila|Borrar la fila|Agregar a la proyección/ })).toHaveCount(0);
+  });
 });
 
 test.describe("capturas de /plan-semanal @capturas", () => {

@@ -1,10 +1,27 @@
 import { describe, expect, it } from "vitest";
-import { DESTINOS, destinosVisibles, puedeAdministrarCuentas } from "../../../src/componentes/estructura/navegacion";
+import { DESTINOS, destinosVisibles, esDestinoActual, puedeAdministrarCuentas } from "../../../src/componentes/estructura/navegacion";
 
 describe("destinos del menú", () => {
-  it("Cotizador, Pipeline, Comisiones, Plan semanal, Cartera y Biblioteca están disponibles; los demás siguen en Próximamente", () => {
-    expect(DESTINOS.filter((d) => d.disponible).map((d) => d.ruta)).toEqual(["/cotizador", "/pipeline", "/comisiones", "/plan-semanal", "/cartera", "/biblioteca"]);
-    expect(DESTINOS.filter((d) => !d.disponible).map((d) => d.etiqueta)).toEqual(["Proyección", "Metas"]);
+  it("Cotizador, Pipeline, Comisiones, Plan semanal, Proyección, Cartera y Biblioteca están disponibles; Metas sigue en Próximamente", () => {
+    expect(DESTINOS.filter((d) => d.disponible).map((d) => d.ruta)).toEqual([
+      "/cotizador",
+      "/pipeline",
+      "/comisiones",
+      "/plan-semanal",
+      "/plan-semanal#proyeccion",
+      "/cartera",
+      "/biblioteca",
+    ]);
+    expect(DESTINOS.filter((d) => !d.disponible).map((d) => d.etiqueta)).toEqual(["Metas"]);
+  });
+
+  // Rebanada 1 (10/12/2026): «Proyección» es una sección dentro de /plan-semanal, no una pantalla aparte.
+  it("«Proyección» lleva a la sección de /plan-semanal; en esa página solo «Plan semanal» se marca como actual", () => {
+    const proyeccion = DESTINOS.find((d) => d.etiqueta === "Proyección");
+    expect(proyeccion?.ruta).toBe("/plan-semanal#proyeccion");
+    expect(DESTINOS.some((d) => d.ruta === "/proyeccion")).toBe(false);
+    const actuales = DESTINOS.filter((d) => d.disponible && esDestinoActual(d.ruta, "/plan-semanal")).map((d) => d.etiqueta);
+    expect(actuales).toEqual(["Plan semanal"]);
   });
 });
 
