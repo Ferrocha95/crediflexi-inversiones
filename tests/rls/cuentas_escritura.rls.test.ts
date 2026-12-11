@@ -880,6 +880,7 @@ describe("Catálogo de R4", () => {
     "cambiar_patrocinador",
     "cerrar_solicitud_director",
     "desactivar_cuenta",
+    "enviar_plan",
     "enviar_proyeccion",
     "modificar_cuenta",
     "puede_cancelar_invitacion",

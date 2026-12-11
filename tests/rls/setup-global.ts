@@ -123,6 +123,9 @@ async function limpiar(admin: SupabaseClient): Promise<void> {
     // proyeccion_filas.prospecto_id es "on delete restrict": las versiones (y sus filas, en cascada) van primero.
     const v = await admin.from("proyeccion_versiones").delete().in("ejecutivo_id", [...idsUsuariosDePrueba]);
     if (v.error) falla("borrar las proyecciones de prueba", v.error.message);
+    // plan_versiones.ejecutivo_id es "on delete restrict"; los bloques caen en cascada con su versión.
+    const pl = await admin.from("plan_versiones").delete().in("ejecutivo_id", [...idsUsuariosDePrueba]);
+    if (pl.error) falla("borrar los planes de prueba", pl.error.message);
     const { error } = await admin.from("prospectos").delete().in("ejecutivo_id", [...idsUsuariosDePrueba]);
     if (error) falla("borrar los prospectos de prueba", error.message);
   }

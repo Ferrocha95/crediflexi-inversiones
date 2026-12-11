@@ -438,6 +438,9 @@ export async function borrarTodoE2E(): Promise<void> {
       // proyeccion_filas.prospecto_id es "on delete restrict": las versiones (y sus filas, en cascada) van primero.
       const v = await admin().from("proyeccion_versiones").delete().in("ejecutivo_id", idsUsuarios);
       if (v.error) falla("borrar las proyecciones E2E", v.error.message);
+      // plan_versiones.ejecutivo_id es "on delete restrict"; los bloques caen en cascada con su versión.
+      const pl = await admin().from("plan_versiones").delete().in("ejecutivo_id", idsUsuarios);
+      if (pl.error) falla("borrar los planes E2E", pl.error.message);
       const p = await admin().from("prospectos").delete().in("ejecutivo_id", idsUsuarios);
       if (p.error) falla("borrar los prospectos E2E", p.error.message);
       const j = await admin().from("usuarios").update({ jefe_id: null }).in("id", idsUsuarios);
