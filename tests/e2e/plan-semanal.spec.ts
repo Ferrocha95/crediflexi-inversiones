@@ -47,6 +47,7 @@ test("el Plan semanal muestra el aviso de ejemplo, la meta mensual, lo captado d
 // semana del plan (la siguiente, la del viernes) eligiendo un prospecto de su
 // pipeline; su gerente la ve sin poder editarla. Datos sintéticos.
 test.describe("proyección guardada", () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
   test("el ejecutivo agrega, edita y borra filas; ve el total simple, el ponderado y el desglose; sin violaciones de axe (1280 y 390)", async ({ page }) => {
     const gerente = await crearUsuarioE2E({ correo: correoUnico("ger.proy"), nombre: `Ger Proyeccion ${Date.now()}`, rol: "GERENTE" });
     const ejecutivo = await crearUsuarioE2E({ correo: correoUnico("ej.proy"), nombre: `Ej Proyeccion ${Date.now()}`, rol: "EJECUTIVO", jefeId: gerente.usuarioId });
