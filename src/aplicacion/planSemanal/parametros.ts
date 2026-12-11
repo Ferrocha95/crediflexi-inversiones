@@ -1,0 +1,43 @@
+import * as z from "zod";
+import { validar, type ResultadoApp } from "../resultado";
+
+/**
+ * Parámetros de la proyección del plan semanal (bloque plan_semanal de la
+ * semilla, 0.9.5), leídos con un esquema propio, como los del pipeline y la
+ * cartera. El resto de la semilla se ignora.
+ *
+ * Rebanada 1, «Proyección guardada» (decisión de Fernando, 10/12/2026): el % de
+ * cierre se elige de una lista cerrada de opciones; hoy de 0 a 100 de 10 en 10,
+ * con el 0 válido. La lista vive aquí, en la semilla versionada (regla 4), no en
+ * el código.
+ */
+export interface ParametrosProyeccion {
+  /** Opciones del % de cierre, en puntos (40 = 40%), de menor a mayor. */
+  readonly opcionesCierre: readonly number[];
+}
+
+const CAMPO = "Las opciones del % de cierre de la proyección";
+
+const esquema = z
+  .object({
+    plan_semanal: z.object({
+      opciones_cierre_porcentaje: z
+        .array(
+          z
+            .number({ error: `${CAMPO}: cada opción debe ser un número entero de 0 a 100.` })
+            .int({ error: `${CAMPO}: cada opción debe ser un número entero de 0 a 100.` })
+            .min(0, { error: `${CAMPO}: ninguna opción puede ser menor que 0.` })
+            .max(100, { error: `${CAMPO}: ninguna opción puede pasar de 100.` }),
+        )
+        .min(2, { error: `${CAMPO}: hacen falta al menos dos opciones.` })
+        .refine((o) => o.every((v, i) => i === 0 || v > o[i - 1]), {
+          error: `${CAMPO}: deben ir de menor a mayor y sin repetirse.`,
+        }),
+    }),
+  })
+  .transform((s): ParametrosProyeccion => ({ opcionesCierre: s.plan_semanal.opciones_cierre_porcentaje }));
+
+/** Es pura. */
+export function cargarParametrosProyeccion(json: unknown, archivo: string): ResultadoApp<ParametrosProyeccion> {
+  return validar(esquema, json, "SEMILLA_INVALIDA", archivo);
+}

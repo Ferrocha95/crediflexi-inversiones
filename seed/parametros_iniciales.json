@@ -780,6 +780,10 @@
     "_nota": "Cartera basica/visual (2026-12-01, semilla 0.9.4). Cortes de los grupos de vencimiento en dias, de menor a mayor: con 30, 60 y 90 los grupos son 0 a 30, 31 a 60, 61 a 90 y mas de 90; las ya vencidas van aparte.",
     "cortes_vencimiento_dias": [30, 60, 90]
   },
+  "plan_semanal": {
+    "_nota": "Rebanada 1, Proyeccion guardada (2026-12-10, semilla 0.9.5). Decision de Fernando: el % de cierre de cada fila de la proyeccion se elige de esta lista cerrada, en puntos (40 = 40%); de 0 a 100 de 10 en 10, el 0 es valido. La base exige lo mismo (cierre entre 0 y 100, multiplo de 10).",
+    "opciones_cierre_porcentaje": [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100]
+  },
   "discrepancias_abiertas": [
     "D1 RESUELTA (2026-10-02): limites de tramo. Un monto exacto de $200,000 paga el tramo 30,000-200,000; el tramo siguiente empieza en $200,001 (pesos enteros, como la tabla). El pptx se equivocaba; coincide con el folleto y el Excel.",
     "D2 RESUELTA (2026-10-02): el tramo de $30,000-$200,000 paga 16.00%-17.50% mensual (18.00%-19.50% final del plazo), no 20%. El pptx se equivocaba.",
@@ -791,5 +795,5 @@
     "D8 RESUELTA (2026-10-02): Pitagoras es la marca comercial de los servicios financieros; no cambia nada en el calculo ni en el PDF (usa el logo de Crediflexi).",
     "D9 RESUELTA (2026-10-07): la tabla USD se habilita (estatus CONFIRMADA) solo para RAMI_SISE, como en el folleto; sus tramos empiezan en dolares enteros (40,001; 80,001...)."
   ],
-  "version": "0.9.4"
+  "version": "0.9.5"
 }
