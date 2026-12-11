@@ -134,6 +134,35 @@ async function limpiar(admin: SupabaseClient): Promise<void> {
     if (error) falla("borrar los prospectos marcados", error.message);
   }
 
+  // solicitudes_alta_director (solicitada_por, jefe_id, sucursal_id) y
+  // autorizaciones_alta_director (solicitud_id, autorizado_por) son "on delete
+  // restrict". Las pruebas de cuentas las borran en su afterEach; si el worker
+  // se cae antes, quedan y bloquean el borrado de los usuarios de prueba.
+  // Primero las autorizaciones, luego las solicitudes.
+  const idsSolicitudes = new Set<string>();
+  for (const [columna, ids] of [
+    ["solicitada_por", [...idsUsuariosDePrueba]],
+    ["jefe_id", [...idsUsuariosDePrueba]],
+    ["sucursal_id", idsSucursales],
+  ] as const) {
+    if (ids.length === 0) continue;
+    const { data, error } = await admin.from("solicitudes_alta_director").select("id").in(columna, ids);
+    if (error) falla("listar las solicitudes de alta de director de prueba", error.message);
+    for (const s of data) idsSolicitudes.add(s.id as string);
+  }
+  for (const [columna, ids] of [
+    ["solicitud_id", [...idsSolicitudes]],
+    ["autorizado_por", [...idsUsuariosDePrueba]],
+  ] as const) {
+    if (ids.length === 0) continue;
+    const { error } = await admin.from("autorizaciones_alta_director").delete().in(columna, ids);
+    if (error) falla("borrar las autorizaciones de alta de director de prueba", error.message);
+  }
+  if (idsSolicitudes.size > 0) {
+    const { error } = await admin.from("solicitudes_alta_director").delete().in("id", [...idsSolicitudes]);
+    if (error) falla("borrar las solicitudes de alta de director de prueba", error.message);
+  }
+
   // usuarios.jefe_id es "on delete restrict": primero se sueltan los jefes.
   for (const [columna, ids] of [
     ["auth_id", idsAuth],
