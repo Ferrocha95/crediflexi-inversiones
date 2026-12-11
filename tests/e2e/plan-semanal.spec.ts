@@ -71,7 +71,7 @@ test.describe("proyección guardada", () => {
     await seccion.getByLabel("% de cierre").selectOption({ label: "50%" });
     await seccion.getByRole("button", { name: "Agregar a la proyección" }).click();
 
-    await expect(seccion.getByRole("cell", { name: nombre })).toBeVisible();
+    await expect(seccion.getByRole("cell", { name: nombre, exact: true })).toBeVisible();
     await expect(seccion.getByText("$10,000.05 × 50% = $5,000.03")).toBeVisible();
     await expect(seccion.getByText("Total simple")).toBeVisible();
     await expect(seccion.getByText("Total ponderado")).toBeVisible();
@@ -116,14 +116,14 @@ test.describe("proyección guardada", () => {
     await suya.getByLabel("Cantidad").fill("2000");
     await suya.getByLabel("% de cierre").selectOption({ label: "30%" });
     await suya.getByRole("button", { name: "Agregar a la proyección" }).click();
-    await expect(suya.getByRole("cell", { name: nombre })).toBeVisible();
+    await expect(suya.getByRole("cell", { name: nombre, exact: true })).toBeVisible();
     await contexto.close();
 
     await entrar(page, gerente.correo, gerente.contrasena);
     await page.goto("/plan-semanal#proyeccion");
     const seccion = page.locator("section#proyeccion");
     await seccion.getByLabel("Ejecutivo").selectOption({ value: ejecutivo.usuarioId });
-    await expect(seccion.getByRole("cell", { name: nombre })).toBeVisible();
+    await expect(seccion.getByRole("cell", { name: nombre, exact: true })).toBeVisible();
     await expect(seccion.getByText("$2,000.00 × 30% = $600.00")).toBeVisible();
     await expect(seccion.getByRole("button", { name: /Editar la fila|Borrar la fila|Agregar a la proyección/ })).toHaveCount(0);
   });
