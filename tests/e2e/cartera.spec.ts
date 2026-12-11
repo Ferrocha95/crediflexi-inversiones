@@ -89,6 +89,7 @@ test.describe("Director y Gerente ven la cartera de la plataforma", () => {
       await page.goto(ruta);
       await expect(page.getByRole("heading", { level: 1, name: titulo })).toBeVisible();
       await expect(page.getByText(/^Datos de la plataforma al \d{2}\/\d{2}\/\d{4}\.$/)).toBeVisible();
+      await expect(page.getByText(/Datos sintéticos de desarrollo/)).toBeVisible();
       await expect(page.getByText("Sin permiso")).toHaveCount(0);
     }
     await expect(page.getByRole("navigation", { name: "Navegación principal" }).first().getByRole("link", { name: "Cartera" })).toHaveAttribute("href", "/cartera");
