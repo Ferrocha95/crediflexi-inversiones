@@ -886,6 +886,7 @@ describe("Catálogo de R4", () => {
     "reactivar_cuenta",
     "registrar_cuenta",
     "solicitar_alta_director",
+    "sucursales_para_alta",
     "validar_alta_cuenta",
   ];
 
