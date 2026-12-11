@@ -1,4 +1,5 @@
 import { envioDeLaSemana } from "../envio/envio";
+import { estadoEnvioPlanYProyeccion, type EntradaEstadoEnvio } from "../envio/planYProyeccion";
 import { revisarEnvio } from "../envio/revision";
 import { estadoArchivos, type EstadoArchivo } from "../envio/vista";
 import { contarPorEstatus, type ProspectoFila } from "../pipeline/filtros";
@@ -13,7 +14,8 @@ import { estatusEnPantalla } from "../pipeline/normalizar";
  * - Vencidos (decisión de Fernando, 17/11/2026): seguimiento propio con fecha
  *   anterior a hoy, en INTERESADO o INTERMITENTE; los NO INTERESADO no cuentan.
  * - En el envío, el pipeline propio solo puede estar "listo" o "con_avisos";
- *   "pendiente" queda para plan y proyección (módulo sin construir).
+ *   plan y proyección (rebanada 3) sale de las versiones propias de la semana
+ *   del plan: "listo" con las dos enviadas, si no "pendiente".
  * Las demás tarjetas siguen en "Próximamente": no hay datos para ellas.
  */
 
@@ -34,11 +36,13 @@ export interface EntradaResumen {
   /** AAAA-MM-DD en la Ciudad de México. */
   readonly hoy: string;
   readonly diasAvisoSeguimiento: number;
+  /** Versiones propias de plan y proyección de la semana del plan; sin ellas, el archivo queda pendiente. */
+  readonly versionesPlan?: EntradaEstadoEnvio;
 }
 
 const SIN_COMENTARIOS = "Sin comentarios.";
 
-export function resumenInicio({ activos, usuarioId, hoy, diasAvisoSeguimiento }: EntradaResumen): ResumenInicio {
+export function resumenInicio({ activos, usuarioId, hoy, diasAvisoSeguimiento, versionesPlan }: EntradaResumen): ResumenInicio {
   const c = contarPorEstatus(activos);
   const propios = activos.filter((p) => p.ejecutivoId === usuarioId);
 
@@ -63,7 +67,10 @@ export function resumenInicio({ activos, usuarioId, hoy, diasAvisoSeguimiento }:
     envio: {
       fecha: envio.fecha,
       // Con revisión, el pipeline solo puede salir "listo" o "con_avisos".
-      archivos: estadoArchivos(envio, revision).map((a) => ({ nombre: a.nombre, estado: a.estado })),
+      archivos: estadoArchivos(envio, revision, estadoEnvioPlanYProyeccion(versionesPlan ?? { plan: [], proyeccion: [] })).map((a) => ({
+        nombre: a.nombre,
+        estado: a.estado,
+      })),
     },
   };
 }

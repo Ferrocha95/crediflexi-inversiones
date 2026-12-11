@@ -29,6 +29,7 @@ import {
   type ContextoPlan,
 } from "../../../aplicacion/planSemanal/plan";
 import { sumarDias } from "../../../aplicacion/pipeline/semana";
+import { mensajeDeErrorEnvio, MENSAJES_ENVIO_PLAN } from "../../../aplicacion/envio/planYProyeccion";
 import { usuarioActual } from "../../../servidor/sesion";
 import { crearClienteServidor } from "../../../servidor/supabase/servidor";
 
@@ -372,4 +373,68 @@ export async function crearVersionNuevaPlan(): Promise<RespuestaPlan> {
   }
   revalidatePath(RUTA);
   return { ok: true };
+}
+
+/*
+ * Envío del viernes (rebanada 3). Un solo botón (pregunta 1): envía lo que siga
+ * en borrador, primero la proyección y luego el plan, con las funciones de base
+ * que ya existen (enviar_proyeccion, enviar_plan), que revisan segundo factor,
+ * dueño, borrador y semana del plan. Si la proyección falla, el plan no se
+ * intenta; si falla el plan, la proyección queda enviada y se dice cuál faltó.
+ * La regla «el plan necesita al menos un bloque» (pregunta 4) vive en la
+ * pantalla: la base no la exige y esta acción solo recibe los ids.
+ */
+
+export type EnvioParte = "proyeccion" | "plan";
+
+export type RespuestaEnvio =
+  | { readonly ok: true; readonly enviados: readonly EnvioParte[] }
+  | { readonly ok: false; readonly mensaje: string; readonly enviados: readonly EnvioParte[]; readonly fallo?: EnvioParte };
+
+const falloEnvio = (mensaje: string): RespuestaEnvio => ({ ok: false, mensaje, enviados: [] });
+
+/** { plan, proyeccion }: cada uno, un UUID o null; al menos uno; sin campos de más. */
+function esEntradaEnvio(entrada: unknown): entrada is { plan: string | null; proyeccion: string | null } {
+  if (typeof entrada !== "object" || entrada === null || Array.isArray(entrada)) return false;
+  const claves = Object.keys(entrada).sort();
+  if (claves.length !== 2 || claves[0] !== "plan" || claves[1] !== "proyeccion") return false;
+  const { plan, proyeccion } = entrada as Record<string, unknown>;
+  const valido = (v: unknown) => v === null || esUuid(v);
+  return valido(plan) && valido(proyeccion) && (plan !== null || proyeccion !== null);
+}
+
+export async function enviarPlanYProyeccion(entrada: unknown): Promise<RespuestaEnvio> {
+  if (!hostAutorizado((await headers()).get("host"))) return falloEnvio(MENSAJE_HOST_NO_AUTORIZADO);
+  const usuario = await usuarioActual();
+  if (!usuario) return falloEnvio(MENSAJE_SESION_EXPIRADA);
+  if (!esEntradaEnvio(entrada)) return falloEnvio(MENSAJES_PLAN.formaInvalida);
+
+  const pasos: { parte: EnvioParte; funcion: "enviar_proyeccion" | "enviar_plan"; version: string | null }[] = [
+    { parte: "proyeccion", funcion: "enviar_proyeccion", version: entrada.proyeccion },
+    { parte: "plan", funcion: "enviar_plan", version: entrada.plan },
+  ];
+  const enviados: EnvioParte[] = [];
+  try {
+    const cliente = await crearClienteServidor();
+    for (const paso of pasos) {
+      if (paso.version === null) continue;
+      const { error } = await cliente.rpc(paso.funcion, { p_version: paso.version });
+      if (error) {
+        if (enviados.length > 0) revalidar();
+        return { ok: false, enviados, fallo: paso.parte, mensaje: mensajeDeErrorEnvio(paso.parte, error) };
+      }
+      enviados.push(paso.parte);
+    }
+  } catch {
+    if (enviados.length > 0) revalidar();
+    return { ok: false, enviados, mensaje: MENSAJES_ENVIO_PLAN.errorBase };
+  }
+  revalidar();
+  return { ok: true, enviados };
+}
+
+function revalidar() {
+  revalidatePath("/pipeline/envio");
+  revalidatePath(RUTA);
+  revalidatePath("/");
 }

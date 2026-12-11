@@ -1,5 +1,6 @@
 import { MENSAJES_EXCEL } from "../excel/archivo";
 import type { ClaveArchivoEnvio, EnvioViernes } from "./envio";
+import { MENSAJES_ENVIO_PLAN, type EstadoEnvioPlanYProyeccion } from "./planYProyeccion";
 import type { RevisionEnvio } from "./revision";
 
 /**
@@ -42,15 +43,30 @@ export interface ArchivoConEstado {
 
 const prospectos = (n: number) => (n === 1 ? "1 prospecto" : `${n} prospectos`);
 
+const SIN_EJECUTIVO = "Elige un ejecutivo para revisarlo.";
+
+/** Plan y proyección: Listo si las dos últimas versiones están enviadas; si no, pendiente con el primer motivo. */
+function estadoPlan(base: { clave: ClaveArchivoEnvio; nombre: string }, plan: EstadoEnvioPlanYProyeccion | null): ArchivoConEstado {
+  if (plan === null) return { ...base, estado: "pendiente", texto: SIN_EJECUTIVO };
+  if (plan.estado === "listo") return { ...base, estado: "listo", texto: "Listo" };
+  return { ...base, estado: "pendiente", texto: plan.bloqueos[0] ?? MENSAJES_ENVIO_PLAN.faltaEnviar };
+}
+
 /**
  * Estado de cada archivo. "Listo" = sin avisos en la revisión. Sin revisión, el pipeline queda pendiente.
+ * El de plan y proyección sale del estado de sus versiones (null: todavía no se eligió ejecutivo).
  * La pantalla muestra el estado en una insignia y `texto` debajo, como detalle (sin repetir el estado).
  */
-export function estadoArchivos(envio: EnvioViernes, revision: RevisionEnvio | null): ArchivoConEstado[] {
+export function estadoArchivos(
+  envio: EnvioViernes,
+  revision: RevisionEnvio | null,
+  plan: EstadoEnvioPlanYProyeccion | null = null,
+): ArchivoConEstado[] {
   return envio.archivos.map((a): ArchivoConEstado => {
     const base = { clave: a.clave, nombre: a.nombre };
+    if (a.clave === "plan_y_proyeccion") return estadoPlan(base, plan);
     if (!a.disponible) return { ...base, estado: "pendiente", texto: a.nota ?? "" };
-    if (revision === null) return { ...base, estado: "pendiente", texto: "Elige un ejecutivo para revisarlo." };
+    if (revision === null) return { ...base, estado: "pendiente", texto: SIN_EJECUTIVO };
     if (revision.listo) return { ...base, estado: "listo", texto: "Listo" };
     return { ...base, estado: "con_avisos", texto: `${prospectos(revision.conAvisos.length)} por revisar` };
   });

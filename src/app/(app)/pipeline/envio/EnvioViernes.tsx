@@ -15,6 +15,7 @@ import { useNotificar } from "../../../../componentes/ui/Notificaciones";
 import { Selector } from "../../../../componentes/ui/Selector";
 import { TarjetaVidrio } from "../../../../componentes/ui/TarjetaVidrio";
 import { descargarExcelPipeline } from "../descargarExcel";
+import { TarjetaPlanProyeccion, type PropsTarjetaPlanProyeccion } from "./TarjetaPlanProyeccion";
 import { TEXTOS_ENVIO as T } from "./textosPantalla";
 
 export interface PropsEnvioViernes {
@@ -28,6 +29,8 @@ export interface PropsEnvioViernes {
   readonly ejecutivos: readonly { readonly id: string; readonly nombre: string }[];
   readonly ejecutivoElegido: string | null;
   readonly error: string | null;
+  /** Plan y proyección de la semana del plan del ejecutivo elegido; null si no hay ejecutivo elegido. */
+  readonly planProyeccion: PropsTarjetaPlanProyeccion | null;
 }
 
 const TONO: Record<EstadoArchivo, Tono> = { listo: "positivo", con_avisos: "atencion", pendiente: "neutro" };
@@ -35,7 +38,7 @@ const TONO: Record<EstadoArchivo, Tono> = { listo: "positivo", con_avisos: "aten
 const ETIQUETA: Record<EstadoArchivo, string> = { listo: "Listo", con_avisos: "Con avisos", pendiente: "Pendiente" };
 const ICONO = { listo: CircleCheck, con_avisos: TriangleAlert, pendiente: Clock } as const;
 
-export function EnvioViernes({ fecha, semana, archivos, revision, superior, ejecutivos, ejecutivoElegido, error }: PropsEnvioViernes) {
+export function EnvioViernes({ fecha, semana, archivos, revision, superior, ejecutivos, ejecutivoElegido, error, planProyeccion }: PropsEnvioViernes) {
   const router = useRouter();
   const notificar = useNotificar();
   const [sesionExpirada, setSesionExpirada] = useState(false);
@@ -102,7 +105,9 @@ export function EnvioViernes({ fecha, semana, archivos, revision, superior, ejec
               <span className="flex min-w-0 flex-col items-start gap-1.5">
                 <span className="font-bold break-all">{a.nombre}</span>
                 <InsigniaTono etiqueta={ETIQUETA[a.estado]} tono={TONO[a.estado]} Icono={ICONO[a.estado]} />
-                {a.estado !== "listo" && <span className="text-sm text-hielo">{a.texto}</span>}
+                {a.estado !== "listo" && !(a.clave === "plan_y_proyeccion" && planProyeccion !== null) && (
+                  <span className="text-sm text-hielo">{a.texto}</span>
+                )}
               </span>
               {a.clave === "pipeline" && (
                 <Boton
@@ -114,6 +119,11 @@ export function EnvioViernes({ fecha, semana, archivos, revision, superior, ejec
                 >
                   {T.descargar}
                 </Boton>
+              )}
+              {a.clave === "plan_y_proyeccion" && planProyeccion !== null && (
+                <div className="w-full">
+                  <TarjetaPlanProyeccion {...planProyeccion} />
+                </div>
               )}
             </li>
           ))}

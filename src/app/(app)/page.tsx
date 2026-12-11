@@ -1,6 +1,8 @@
 import { Calculator, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { connection } from "next/server";
+import { envioDeLaSemana, semanaSiguiente } from "../../aplicacion/envio/envio";
+import type { EntradaEstadoEnvio } from "../../aplicacion/envio/planYProyeccion";
 import { fechaIsoEnMexico } from "../../aplicacion/fecha";
 import { resumenInicio, type ResumenInicio } from "../../aplicacion/inicio/resumen";
 import { fechaDeHoy, horaEnMexico, saludoPara } from "../../componentes/inicio/saludo";
@@ -19,6 +21,8 @@ import { Aviso } from "../../componentes/ui/Aviso";
 import { LineaFlecha } from "../../componentes/ui/LineaFlecha";
 import { leerParametrosPipeline } from "../../servidor/parametros";
 import { listarProspectos, MENSAJE_ERROR_LECTURA_PIPELINE } from "../../servidor/pipeline/consultas";
+import { leerVersionesPlan } from "../../servidor/planSemanal/plan";
+import { leerVersiones } from "../../servidor/planSemanal/proyeccion";
 import { exigirUsuario } from "../../servidor/sesion";
 import { crearClienteServidor } from "../../servidor/supabase/servidor";
 
@@ -32,14 +36,27 @@ const ACCESO =
  * "Próximamente" y NO reciben datos. Los datos de ejemplo viven solo en /diseno.
  */
 
+/** Versiones propias de plan y proyección de la semana del plan; si no se pueden leer, el archivo queda pendiente. */
+async function leerVersionesPropias(cliente: Awaited<ReturnType<typeof crearClienteServidor>>, usuarioId: string, hoy: string): Promise<EntradaEstadoEnvio | undefined> {
+  const lunes = semanaSiguiente(envioDeLaSemana(hoy).semana).lunes;
+  try {
+    const [plan, proyeccion] = await Promise.all([leerVersionesPlan(cliente, usuarioId, lunes), leerVersiones(cliente, usuarioId, lunes)]);
+    return { plan, proyeccion };
+  } catch {
+    return undefined;
+  }
+}
+
 /** Lee los activos visibles y los parámetros del pipeline; si algo falla, devuelve el mensaje para mostrarlo. */
 async function leerResumen(usuarioId: string, ahora: Date): Promise<{ resumen: ResumenInicio } | { error: string }> {
   const parametros = await leerParametrosPipeline();
   if (!parametros.ok) return { error: parametros.error.mensaje };
+  const hoy = fechaIsoEnMexico(ahora);
   try {
-    const activos = await listarProspectos(await crearClienteServidor(), { archivados: false });
+    const cliente = await crearClienteServidor();
+    const [activos, versionesPlan] = await Promise.all([listarProspectos(cliente, { archivados: false }), leerVersionesPropias(cliente, usuarioId, hoy)]);
     return {
-      resumen: resumenInicio({ activos, usuarioId, hoy: fechaIsoEnMexico(ahora), diasAvisoSeguimiento: parametros.valor.diasAvisoSeguimiento }),
+      resumen: resumenInicio({ activos, usuarioId, hoy, diasAvisoSeguimiento: parametros.valor.diasAvisoSeguimiento, versionesPlan }),
     };
   } catch {
     return { error: MENSAJE_ERROR_LECTURA_PIPELINE };

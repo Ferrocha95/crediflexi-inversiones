@@ -75,13 +75,13 @@ describe("resumenInicio: seguimientos de hoy", () => {
 });
 
 describe("resumenInicio: envío del viernes", () => {
-  it("fecha del viernes y el pipeline propio Listo si no tiene avisos; plan y proyección pendiente", () => {
+  it("fecha del viernes y el pipeline propio Listo si no tiene avisos; plan y proyección pendiente si no hay versiones", () => {
     const r = resumen([p("01", { seguimiento: HOY }), p("02", { ejecutivoId: OTRO, seguimiento: "2025-01-15" })]);
     expect(r.envio).toEqual({
       fecha: "Viernes 20 de noviembre de 2026",
       archivos: [
         { nombre: "PIPELINE_NOVIEMBRE.xlsx", estado: "listo" },
-        { nombre: "Plan y proyección semanal", estado: "pendiente" },
+        { nombre: "PLAN Y PROYECCION SEMANAL DEL 23 AL 27 DE NOVIEMBRE DEL 2026.xlsx", estado: "pendiente" },
       ],
     });
   });

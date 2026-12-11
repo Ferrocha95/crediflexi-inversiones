@@ -396,6 +396,30 @@ describe("enviar_plan: el único camino de borrador a enviada", () => {
   });
 });
 
+// Aprobado por Fernando (10/12/2026): la base exige al menos un bloque para
+// enviar el plan (antes solo lo revisaba la pantalla del Envío del viernes).
+describe("enviar_plan: un plan sin bloques no se envía", () => {
+  it("una versión sin bloques no se envía y lo dice con su prefijo plan_sin_bloques", async () => {
+    const c = await como(ejecutivo);
+    const version = await nuevaVersion(c);
+    const { error } = await c.rpc("enviar_plan", { p_version: version });
+    expect(error?.code).toBe(CHECK_VIOLADO);
+    expect(error?.message.startsWith("plan_sin_bloques")).toBe(true);
+    expect(error?.message).toMatch(/bloque/);
+    expect((await estadoDe(version)).estado).toBe("borrador");
+  });
+
+  it("si se borra su único bloque, tampoco se envía", async () => {
+    const c = await como(ejecutivo);
+    const version = await nuevaVersion(c);
+    const bloque = await nuevoBloque(c, version);
+    expect((await c.from("plan_bloques").delete().eq("id", bloque)).error).toBeNull();
+    const { error } = await c.rpc("enviar_plan", { p_version: version });
+    expect(error?.message.startsWith("plan_sin_bloques")).toBe(true);
+    expect((await estadoDe(version)).estado).toBe("borrador");
+  });
+});
+
 describe("una versión enviada se congela", () => {
   let version: string;
   let bloqueId: string;

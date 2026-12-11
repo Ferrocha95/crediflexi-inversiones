@@ -44,6 +44,7 @@ describe("cada punto de entrada bajo src/app/(app) comprueba al usuario", () => 
       "src/app/(app)/cotizador/pdf/route.ts",
       "src/app/(app)/pipeline/excel/route.ts",
       "src/app/(app)/pipeline/importar/route.ts",
+      "src/app/(app)/plan-semanal/excel/route.ts",
     ]);
     expect(acciones.map(relativo).sort()).toEqual([
       "src/app/(app)/biblioteca/acciones.ts",

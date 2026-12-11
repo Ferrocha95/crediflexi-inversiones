@@ -46,15 +46,16 @@ describe("envioDeLaSemana: archivos del envío", () => {
     expect(envioDeLaSemana("2026-12-29").archivos[0].nombre).toBe("PIPELINE_ENERO.xlsx");
   });
 
-  it("plan y proyección: siempre visible y pendiente hasta el Plan semanal (2c), sin nombre de archivo inventado", () => {
+  it("plan y proyección: disponible, con el nombre del archivo real de la semana del plan (la siguiente)", () => {
     const envio = envioDeLaSemana("2026-11-11");
     expect(envio.archivos).toHaveLength(2);
     expect(envio.archivos[1]).toEqual({
       clave: "plan_y_proyeccion",
-      nombre: "Plan y proyección semanal",
-      disponible: false,
-      nota: "Llega con el módulo de Plan semanal y Proyección.",
+      nombre: "PLAN Y PROYECCION SEMANAL DEL 16 AL 20 DE NOVIEMBRE DEL 2026.xlsx",
+      disponible: true,
     });
+    // Sábado: la misma semana del plan.
+    expect(envioDeLaSemana("2026-11-14").archivos[1].nombre).toBe("PLAN Y PROYECCION SEMANAL DEL 16 AL 20 DE NOVIEMBRE DEL 2026.xlsx");
   });
 });
 

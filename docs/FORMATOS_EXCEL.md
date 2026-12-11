@@ -7,7 +7,7 @@ Dos archivos se mandan por correo cada viernes por la mañana:
 | Archivo | Contenido | Nombre |
 |---|---|---|
 | Pipeline | Prospectos de la semana que termina | `PIPELINE_{MES}.xlsx` (ej. `PIPELINE_OCTUBRE.xlsx`) |
-| Plan y proyección | Planeación y proyección de la SIGUIENTE semana (2 hojas) | `PLAN_Y_PROYECCION_SEMANAL_DEL_{d1}_AL_{d2}_DE_{MES}_DEL_{año}.xlsx` |
+| Plan y proyección | Planeación y proyección de la SIGUIENTE semana (2 hojas) | `PLAN Y PROYECCION SEMANAL DEL {dd} AL {dd} DE {MES} DEL {año}.xlsx` (ej. `PLAN Y PROYECCION SEMANAL DEL 09 AL 13 DE MARZO DEL 2026.xlsx`) |
 
 Imagen de encabezado (la misma en ambos): `public/logo-encabezado-excel.png` (2046 × 1151, **con transparencia**; logo blanco con "FONDO DE INVERSIÓN PRIVADO"; solo se ve bien sobre el azul #012553).
 
@@ -68,27 +68,50 @@ La app lee un `.xlsx` en `POST /pipeline/importar` (`src/servidor/excel/importar
 
 ## 2. Plan y proyección
 
+La app lo genera con `src/servidor/excel/planYProyeccion.ts` (`exportarPlanYProyeccion`) y lo descarga en `GET /plan-semanal/excel?ejecutivo=<id>` desde el Envío del viernes (rebanada 3, plan `C:\dev\informes\rebanada3_plan_envio.md`, recomendaciones aceptadas por Fernando el 10/12/2026).
+
+- **Qué semana:** la del plan, la SIGUIENTE a la del envío (lunes a viernes). El sábado y el domingo cuentan como la semana que acaba de terminar, así que el plan es el de la semana que empieza el lunes.
+- **Qué versiones lleva:** la última versión **enviada** del plan y de la proyección. Si alguno no tiene versión enviada, la ruta responde 409 y la descarga no se activa. Si hay un borrador más nuevo, la pantalla avisa que el archivo no lo incluye.
+- **Cómo se envía:** en el Envío del viernes, el ejecutivo dueño usa un solo botón, «Enviar plan y proyección», que pide confirmación. Llama a las funciones de base `enviar_proyeccion` y luego `enviar_plan`, que revisan segundo factor, dueño, borrador y semana del plan. Una versión enviada queda congelada. Gerente y director solo ven y descargan lo enviado.
+- **Para enviar:** el plan necesita al menos un bloque. La proyección puede ir vacía, con aviso. Sin versión no hay envío.
+- **Un ejecutivo por archivo.**
+- **Nombre del archivo**, como el archivo real, con días de dos dígitos y sin acentos:
+  - `PLAN Y PROYECCION SEMANAL DEL 09 AL 13 DE MARZO DEL 2026.xlsx`;
+  - si cruza de mes: `… DEL 30 DE MARZO AL 03 DE ABRIL DEL 2026.xlsx`;
+  - si cruza de año: `… DEL 28 DE DICIEMBRE DEL 2026 AL 01 DE ENERO DEL 2027.xlsx`.
+- **Sin nombres definidos ni tablas de Excel.** El original usa `Primer_Día`, `Programación_tabla` y `Tabla2`; exceljs 4.4.0 escribe mal las tablas.
+- **Meta y captado no van en el archivo:** el original no los trae. En la pantalla del envío se muestran con el aviso «Datos de ejemplo (sintéticos)».
+- **Textos que empiezan con =, +, - o @:** como en el pipeline, se escriben como texto, nunca como fórmula.
+
 ### Hoja `PLANEACIÓN SEMANAL`
 
-- Alto de filas: 1 → 81 · 2 → 46.5 · 3 → 15.75 · 4 a 6 → 27 · de la 7 en adelante → 21.
-- Encabezado, fondo **#012553**: `A1:F2` imagen · `G1:M1` título, Arial 22 blanco: "PLANEACIÓN SEMANAL DEL 6 DE OCTUBRE AL 10 DE OCTUBRE DEL 2026" · `G2:M2` "EJECUTIVO: {NOMBRE}".
-- Fila 4: días en celdas combinadas de dos columnas, fondo #012553: LUN `D4:E4` · MAR `F4:G4` · MIÉ `H4:I4` · JUE `J4:K4` · VIE `L4:M4`.
-- Fila 5: la fecha de cada día (combinadas igual), fondo **#DAE9F8**, formato `D/M/YYYY`.
-- Fila 6: por cada día, dos columnas: "¿DÓNDE?" y "QUÉ", fondo **#0E396D**. En A6 "HORA ".
-- Filas 7 a 16: horas 9:00 a 18:00 (columna A, formato `h:mm`). Celdas con fondo **#E6E6E6**, Arial 11, centradas, bordes finos.
-- Catálogos vistos: ¿DÓNDE? = SUCURSAL · CAMPO · COMIDA. QUÉ = GESTION CARTERA · CARTA INVITACION · COMIDA · LLAMADAS · y texto libre (ej. "CITA CON {persona}", ligado a un prospecto).
-- Fila 24 (`A24:M24` combinadas), nota fija: "NOTA: POSIBLES CITAS EN EL TRANSCURSO DE LA SEMANA, SE NOTIFICARÁ A GERENCIA Y SE EDITARÁ ESTE PLAN SEMANAL".
-- **Solo lunes a viernes** (confirmado por Fernando). Cada día tiene dos columnas: ¿DÓNDE? y QUÉ. **No se usan** las columnas laterales "dom" y "sáb" ni sus "Quién" y "Listo" del original: en la exportación no aparecen y las columnas de los días se recorren a la izquierda (A = HORA, luego LUN a VIE de dos columnas cada uno). Si un día se quiere marcar una actividad como hecha, es una función de la app que NO se exporta.
-- En el original las fechas se calculan con `HOY()` y un nombre definido `Primer_Día`; en la exportación van como valores fijos.
+- **Solo lunes a viernes.** No van las columnas «Quién», «Listo», sábado ni domingo; en el original existen pero ocultas (B, C, N y O). Las columnas se recorren: A = HORA, B–C LUN, D–E MAR, F–G MIÉ, H–I JUE, J–K VIE. Cada día tiene dos columnas, ¿DÓNDE? y QUÉ.
+- **Anchos** (caracteres): A 9.625 · B 16.375 · C 18.625 · D 13.625 · E 24.125 · F 13.625 · G 24 · H 13.625 · I 24.875 · J 13.625 · K 25.875.
+- **Filas 1 y 2** (alto 81 y 47.1), fondo **#012553** de A a K:
+  - imagen en `A1:D2`;
+  - `E1:K1` con el título en Arial 22 blanco, por ejemplo «PLANEACIÓN SEMANAL DEL 14 DE DICIEMBRE AL 18 DE DICIEMBRE DEL 2026»;
+  - `E2:K2` con «EJECUTIVO: {NOMBRE}» en mayúsculas.
+- **Fila 4** (alto 27): LUN · MAR · MIÉ · JUE · VIE en celdas combinadas de dos columnas (`B4:C4` … `J4:K4`), fondo #012553.
+- **Fila 5** (alto 27): la fecha de cada día, combinada igual, fondo **#DAE9F8**. Es un valor fijo, no `HOY()`, con formato `d/m/yyyy`, escrito en UTC.
+- **Fila 6** (alto 27): «HORA » en A y luego ¿DÓNDE? y QUÉ por día, fondo **#0E396D**.
+- **Desde la fila 7** (alto 21): una fila por hora de la semilla (`plan_semanal.horas`, hoy de 9:00 a 18:00), con la hora en A como hora de Excel y formato `h:mm`. Las celdas van con fondo **#E6E6E6**, Arial 11, centradas y bordes finos. Un bloque libre deja su par de celdas vacío. Un bloque que no cabe en la rejilla no se exporta, y la pantalla lo avisa.
+- **Valores:** solo los de las listas de la semilla (`plan_semanal.lugares` y `plan_semanal.tareas`); no hay texto libre en QUÉ.
+- **Nota fija** en la fila 24 (`A24:K24`, alto 26.1, fondo #0E396D): «NOTA: POSIBLES CITAS EN EL TRANSCURSO DE LA SEMANA, SE NOTIFICARÁ A GERENCIA Y SE EDITARÁ ESTE PLAN SEMANAL». Con otras horas en la semilla, la nota queda siete filas debajo de la última hora.
 
 ### Hoja `PROYECCIÓN SEMANAL`
 
-- Anchos: A 19.6 · B 18.9 · C 14.9 · D estándar · E 23.1. Alto de filas: 1 → 75.75 · 2 → 23.25 · 3 → 7.5 (separador) · 4 en adelante → 16.5.
-- `A1:E1` combinadas, fondo **#012553**, con la imagen de encabezado. `A2:E2` combinadas, "PROYECCIÓN SEMANAL", fondo **#DAE9F8**, Arial 11, texto **#012553**.
-- Fila 4, encabezados, fondo **#0E396D**: FECHA · EJECUTIVO · CANTIDAD · % CIERRE · INVERSIONISTA.
-- Datos desde la fila 5, como tabla de Excel (`Tabla2`, estilo con filas alternadas en gris). Formatos: FECHA `D/M/YYYY` · CANTIDAD moneda `[$$-80A] #,##0.00` · % CIERRE `0%`.
-- Total en `C13`: `=SUM(Tabla2[CANTIDAD])`, con borde fino. **Es la suma simple, sin ponderar por el % de cierre.**
-- Los nombres de inversionista de la proyección corresponden a prospectos del pipeline.
+- **Anchos:** A 19.625 · B 17.125 · C 14.875 · D 14.875 · E 23.125. **Alto de filas:** 1 → 75.75 · 2 → 23.25 · 3 → 7.5 (separador).
+- **Encabezado:**
+  - `A1:E1` combinadas, fondo **#012553**, con la imagen de encabezado;
+  - `A2:E2` combinadas, «PROYECCIÓN SEMANAL», fondo **#DAE9F8**, Arial 11, texto **#012553**.
+- **Fila 4**, encabezados con fondo **#0E396D**: FECHA · EJECUTIVO · CANTIDAD · % CIERRE · INVERSIONISTA.
+- **Datos desde la fila 5**, una fila por fila guardada, ordenadas por fecha, con filas alternadas en gris. Formatos:
+  - FECHA: `d/m/yyyy`;
+  - EJECUTIVO e INVERSIONISTA: en mayúsculas. El inversionista es el prospecto del pipeline;
+  - CANTIDAD: moneda `_-[$$-80A]* #,##0.00_-;…`;
+  - % CIERRE: como fracción (40 % = 0.4), formato `0%`.
+- **Total:** la fórmula `=SUM(C5:Cn)` dos filas debajo de la última fila de datos (con la proyección vacía, `=SUM(C5:C5)` en `C7`). Formato moneda sin decimales, `"$"* #,##0`, como el original, y borde fino. **Es la suma simple, sin ponderar por el % de cierre.** El resultado guardado se calcula con decimal.js.
+- **Montos:** pasan a número solo al escribir la celda. El tope de la app (12 enteros y 2 decimales) cabe exacto en los 15 dígitos de Excel.
 
 ## 3. Reglas de datos que conviene imponer en la app
 
