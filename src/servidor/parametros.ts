@@ -6,7 +6,7 @@ import { cargarParametrosCartera, type ParametrosCartera } from "../aplicacion/c
 import { cargarRazonesSociales } from "../aplicacion/entidades";
 import { cargarRangoFechaInicio } from "../aplicacion/fechaInicio";
 import { cargarParametrosPipeline, type ParametrosPipeline } from "../aplicacion/pipeline/parametros";
-import { cargarParametrosProyeccion, type ParametrosProyeccion } from "../aplicacion/planSemanal/parametros";
+import { cargarParametrosPlan, cargarParametrosProyeccion, type ParametrosPlan, type ParametrosProyeccion } from "../aplicacion/planSemanal/parametros";
 import { error, ok, type ResultadoApp } from "../aplicacion/resultado";
 import { cargarTextos, type TextosBiblioteca, type TextosComisiones, type TextosCotizacion, type TextosReclutamiento } from "../aplicacion/textos";
 import { cargarSemillaComisiones, type SemillaComisiones } from "../domain/comisiones/semilla";
@@ -151,6 +151,13 @@ export async function leerParametrosProyeccion(ruta: string = RUTA_SEMILLA): Pro
   const json = await leerJson(ruta);
   if (!json.ok) return json;
   return cargarParametrosProyeccion(json.valor, nombreVisible(ruta));
+}
+
+/** Lee en cada llamada las listas y horas del plan semanal (bloque plan_semanal de la semilla). */
+export async function leerParametrosPlan(ruta: string = RUTA_SEMILLA): Promise<ResultadoApp<ParametrosPlan>> {
+  const json = await leerJson(ruta);
+  if (!json.ok) return json;
+  return cargarParametrosPlan(json.valor, nombreVisible(ruta));
 }
 
 /** Lee en cada llamada los textos del simulador /comisiones (bloque comisiones del archivo de textos). */

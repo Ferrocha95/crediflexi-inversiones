@@ -41,3 +41,43 @@ const esquema = z
 export function cargarParametrosProyeccion(json: unknown, archivo: string): ResultadoApp<ParametrosProyeccion> {
   return validar(esquema, json, "SEMILLA_INVALIDA", archivo);
 }
+
+/**
+ * Listas y horas del plan semanal (rebanada 2, semilla 0.9.6). Decisiones de
+ * Fernando (10/12/2026): ¿DÓNDE? y QUÉ son listas cerradas, sin texto libre; las
+ * horas van de hora en hora (sin medias horas). Viven en la semilla (regla 4).
+ */
+export interface ParametrosPlan {
+  readonly lugares: readonly string[];
+  readonly tareas: readonly string[];
+  /** "HH:00", de menor a mayor. */
+  readonly horas: readonly string[];
+}
+
+const sinRepetidos = (l: readonly string[]) => new Set(l).size === l.length;
+
+const lista = (nombre: string) =>
+  z
+    .array(z.string({ error: `${nombre}: cada elemento debe ser texto.` }).refine((s) => s.trim() !== "", { error: `${nombre}: ningún elemento puede ir en blanco.` }))
+    .min(1, { error: `${nombre}: hace falta al menos un elemento.` })
+    .refine(sinRepetidos, { error: `${nombre}: no puede haber elementos repetidos.` });
+
+const HORA_ENTERA = /^([01]\d|2[0-3]):00$/;
+
+const esquemaPlan = z
+  .object({
+    plan_semanal: z.object({
+      lugares: lista("La lista de ¿DÓNDE? del plan"),
+      tareas: lista("La lista de QUÉ del plan"),
+      horas: z
+        .array(z.string().regex(HORA_ENTERA, { error: "Las horas del plan van como HH:00 (de hora en hora, sin medias horas)." }))
+        .min(1, { error: "Las horas del plan: hace falta al menos una." })
+        .refine((h) => h.every((v, i) => i === 0 || v > h[i - 1]), { error: "Las horas del plan deben ir de menor a mayor y sin repetirse." }),
+    }),
+  })
+  .transform((s): ParametrosPlan => ({ lugares: s.plan_semanal.lugares, tareas: s.plan_semanal.tareas, horas: s.plan_semanal.horas }));
+
+/** Es pura. */
+export function cargarParametrosPlan(json: unknown, archivo: string): ResultadoApp<ParametrosPlan> {
+  return validar(esquemaPlan, json, "SEMILLA_INVALIDA", archivo);
+}

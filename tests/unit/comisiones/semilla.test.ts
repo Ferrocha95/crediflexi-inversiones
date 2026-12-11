@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { cargarSemillaComisiones } from "../../../src/domain/comisiones/semilla";
 import { copiaSemilla, mal, semillaComisiones as s } from "./ayudas";
 
-describe("cargarSemillaComisiones con la semilla 0.9.5", () => {
+describe("cargarSemillaComisiones con la semilla 0.9.6", () => {
   it("lee la versión, el nivel vigente y los parámetros confirmados", () => {
-    expect(s.version).toBe("0.9.5");
+    expect(s.version).toBe("0.9.6");
     expect(s.generado).toBe("2026-10-07");
     expect(s.nivelVigente).toBe("N1");
     expect(s.renovacionesPaganComision).toBe(true);
