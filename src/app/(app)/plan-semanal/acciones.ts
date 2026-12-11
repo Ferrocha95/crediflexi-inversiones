@@ -14,8 +14,21 @@ import {
 } from "../../../aplicacion/planSemanal/proyeccion";
 import { MENSAJE_SESION_EXPIRADA } from "../../../componentes/acceso/textos";
 import { hostAutorizado, MENSAJE_HOST_NO_AUTORIZADO } from "../../../servidor/guardiaHost";
-import { leerParametrosProyeccion } from "../../../servidor/parametros";
+import { leerParametrosPlan, leerParametrosProyeccion } from "../../../servidor/parametros";
 import { leerVersiones, listarProspectosElegibles } from "../../../servidor/planSemanal/proyeccion";
+import { leerVersionesPlan } from "../../../servidor/planSemanal/plan";
+import {
+  bloquesParaVersionNueva,
+  copiarSemanaAnterior as moverBloquesUnaSemana,
+  debeConfirmarCopia,
+  elegirVersionParaCopiar,
+  MENSAJES_PLAN,
+  mensajeDeErrorPlan,
+  validarBloque,
+  type CampoBloque,
+  type ContextoPlan,
+} from "../../../aplicacion/planSemanal/plan";
+import { sumarDias } from "../../../aplicacion/pipeline/semana";
 import { usuarioActual } from "../../../servidor/sesion";
 import { crearClienteServidor } from "../../../servidor/supabase/servidor";
 
@@ -175,6 +188,187 @@ export async function crearVersionNueva(): Promise<RespuestaProyeccion> {
     }
   } catch {
     return fallo(MENSAJES_PROYECCION.errorBase);
+  }
+  revalidatePath(RUTA);
+  return { ok: true };
+}
+
+/*
+ * Acciones del plan semanal guardado (rebanada 2). Mismo patrón que las de la
+ * proyección: guardia de host, usuarioActual(), validación antes de la base y
+ * escritura con la sesión del usuario (RLS con segundo factor, triggers y checks
+ * tienen la última palabra). Siempre sobre la semana del plan; nunca se manda
+ * ejecutivo_id.
+ */
+
+export type RespuestaPlan =
+  | { readonly ok: true; readonly omitidos?: number }
+  | {
+      readonly ok: false;
+      readonly mensaje: string;
+      readonly errores: Partial<Record<CampoBloque, string>>;
+      /** Copiar la semana anterior: el borrador ya tiene bloques y hay que confirmar. */
+      readonly confirmar?: true;
+    };
+
+const falloPlan = (mensaje: string, errores: Partial<Record<CampoBloque, string>> = {}): RespuestaPlan => ({ ok: false, mensaje, errores });
+
+/** Contexto de validación: semana del plan y listas de la semilla. */
+async function contextoPlan(): Promise<ContextoPlan | null> {
+  const parametros = await leerParametrosPlan();
+  if (!parametros.ok) return null;
+  return { semana: semanaDelPlan(new Date()), ...parametros.valor };
+}
+
+/**
+ * El borrador de la semana del plan: el último si es borrador; si no hay
+ * ninguna versión, lo crea. Si la última ya se envió, no se escribe en ella.
+ */
+async function borradorPlan(
+  cliente: Cliente,
+  usuarioId: string,
+  lunes: string,
+): Promise<{ readonly id: string; readonly bloques: readonly { id: string; fecha: string; hora: string }[] } | { readonly error: RespuestaPlan }> {
+  const ultima = (await leerVersionesPlan(cliente, usuarioId, lunes)).at(-1);
+  if (ultima?.estado === "enviada") return { error: falloPlan(MENSAJES_PLAN.versionEnviada) };
+  if (ultima) return { id: ultima.id, bloques: ultima.bloques };
+  const { data, error } = await cliente.from("plan_versiones").insert({ semana: lunes }).select("id").single();
+  if (error) return { error: falloPlan(mensajeDeErrorPlan(error)) };
+  return { id: (data as { id: string }).id, bloques: [] };
+}
+
+/**
+ * Guarda una celda de la rejilla. Con ¿DÓNDE? y QUÉ, crea o cambia el bloque de
+ * esa fecha y hora; con los dos vacíos, la celda queda libre (si había bloque,
+ * se borra; un bloque vacío no se guarda).
+ */
+export async function guardarBloque(entrada: unknown): Promise<RespuestaPlan> {
+  if (!hostAutorizado((await headers()).get("host"))) return falloPlan(MENSAJE_HOST_NO_AUTORIZADO);
+  const usuario = await usuarioActual();
+  if (!usuario) return falloPlan(MENSAJE_SESION_EXPIRADA);
+  const ctx = await contextoPlan();
+  if (!ctx) return falloPlan(MENSAJES_PLAN.parametros);
+  const r = validarBloque(entrada, ctx);
+  if (!r.ok) return falloPlan(r.mensaje, r.errores);
+  const { bloque } = r;
+
+  try {
+    const cliente = await crearClienteServidor();
+    const borrador = await borradorPlan(cliente, usuario.id, ctx.semana.lunes);
+    if ("error" in borrador) return borrador.error;
+    const existente = borrador.bloques.find((b) => b.fecha === bloque.fecha && b.hora === bloque.hora);
+
+    if (bloque.donde === null || bloque.que === null) {
+      if (existente) {
+        const { error } = await cliente.from("plan_bloques").delete().eq("id", existente.id);
+        if (error) return falloPlan(mensajeDeErrorPlan(error));
+      }
+    } else if (existente) {
+      const { data, error } = await cliente
+        .from("plan_bloques")
+        .update({ donde: bloque.donde, que: bloque.que })
+        .eq("id", existente.id)
+        .select("id");
+      if (error) return falloPlan(mensajeDeErrorPlan(error));
+      if ((data ?? []).length === 0) return falloPlan(MENSAJES_PLAN.bloqueNoEncontrado);
+    } else {
+      const { error } = await cliente
+        .from("plan_bloques")
+        .insert({ version_id: borrador.id, fecha: bloque.fecha, hora: bloque.hora, donde: bloque.donde, que: bloque.que });
+      if (error) return falloPlan(mensajeDeErrorPlan(error));
+    }
+  } catch {
+    return falloPlan(MENSAJES_PLAN.errorBase);
+  }
+  revalidatePath(RUTA);
+  return { ok: true };
+}
+
+export async function borrarBloque(id: unknown): Promise<RespuestaPlan> {
+  if (!hostAutorizado((await headers()).get("host"))) return falloPlan(MENSAJE_HOST_NO_AUTORIZADO);
+  const usuario = await usuarioActual();
+  if (!usuario) return falloPlan(MENSAJE_SESION_EXPIRADA);
+  if (!esUuid(id)) return falloPlan(MENSAJES_PLAN.formaInvalida);
+
+  try {
+    const cliente = await crearClienteServidor();
+    const { data, error } = await cliente.from("plan_bloques").delete().eq("id", id).select("id");
+    if (error) return falloPlan(mensajeDeErrorPlan(error));
+    if ((data ?? []).length === 0) return falloPlan(MENSAJES_PLAN.bloqueNoEncontrado);
+  } catch {
+    return falloPlan(MENSAJES_PLAN.errorBase);
+  }
+  revalidatePath(RUTA);
+  return { ok: true };
+}
+
+/**
+ * «Copiar la semana anterior» (decisión de Fernando): toma la última versión
+ * enviada de la semana anterior o, si no hay, la última que exista, y mueve sus
+ * bloques 7 días. Si el borrador ya tiene bloques, primero responde `confirmar`
+ * y no toca nada; con `confirmado === true` los reemplaza. Los bloques que ya no
+ * caben (valor fuera de la lista, hora que ya no existe) se omiten y se cuentan.
+ */
+export async function copiarSemanaAnterior(confirmado: unknown): Promise<RespuestaPlan> {
+  if (!hostAutorizado((await headers()).get("host"))) return falloPlan(MENSAJE_HOST_NO_AUTORIZADO);
+  const usuario = await usuarioActual();
+  if (!usuario) return falloPlan(MENSAJE_SESION_EXPIRADA);
+  if (typeof confirmado !== "boolean") return falloPlan(MENSAJES_PLAN.formaInvalida);
+  const ctx = await contextoPlan();
+  if (!ctx) return falloPlan(MENSAJES_PLAN.parametros);
+
+  let omitidos = 0;
+  try {
+    const cliente = await crearClienteServidor();
+    const anteriores = await leerVersionesPlan(cliente, usuario.id, sumarDias(ctx.semana.lunes, -7));
+    const origen = elegirVersionParaCopiar(anteriores);
+    if (!origen || origen.bloques.length === 0) return falloPlan(MENSAJES_PLAN.sinSemanaAnterior);
+
+    const borrador = await borradorPlan(cliente, usuario.id, ctx.semana.lunes);
+    if ("error" in borrador) return borrador.error;
+    if (debeConfirmarCopia(borrador.bloques) && !confirmado) {
+      return { ok: false, mensaje: MENSAJES_PLAN.confirmarReemplazo, errores: {}, confirmar: true };
+    }
+
+    const copia = moverBloquesUnaSemana(origen.bloques, ctx);
+    omitidos = copia.omitidos;
+    if (borrador.bloques.length > 0) {
+      const { error } = await cliente.from("plan_bloques").delete().eq("version_id", borrador.id);
+      if (error) return falloPlan(mensajeDeErrorPlan(error));
+    }
+    if (copia.bloques.length > 0) {
+      const { error } = await cliente.from("plan_bloques").insert(copia.bloques.map((b) => ({ version_id: borrador.id, ...b })));
+      if (error) return falloPlan(mensajeDeErrorPlan(error));
+    }
+  } catch {
+    return falloPlan(MENSAJES_PLAN.errorBase);
+  }
+  revalidatePath(RUTA);
+  return { ok: true, omitidos };
+}
+
+/** Versión nueva del plan, cuando la última ya se envió: copia sus bloques. */
+export async function crearVersionNuevaPlan(): Promise<RespuestaPlan> {
+  if (!hostAutorizado((await headers()).get("host"))) return falloPlan(MENSAJE_HOST_NO_AUTORIZADO);
+  const usuario = await usuarioActual();
+  if (!usuario) return falloPlan(MENSAJE_SESION_EXPIRADA);
+
+  try {
+    const cliente = await crearClienteServidor();
+    const lunes = semanaDelPlan(new Date()).lunes;
+    const ultima = (await leerVersionesPlan(cliente, usuario.id, lunes)).at(-1);
+    if (!ultima || ultima.estado !== "enviada") return falloPlan(MENSAJES_PLAN.sinVersionEnviada);
+
+    const { data, error } = await cliente.from("plan_versiones").insert({ semana: lunes }).select("id").single();
+    if (error) return falloPlan(mensajeDeErrorPlan(error));
+    const versionId = (data as { id: string }).id;
+    const copia = bloquesParaVersionNueva(ultima.bloques).map((b) => ({ version_id: versionId, ...b }));
+    if (copia.length > 0) {
+      const r = await cliente.from("plan_bloques").insert(copia);
+      if (r.error) return falloPlan(mensajeDeErrorPlan(r.error));
+    }
+  } catch {
+    return falloPlan(MENSAJES_PLAN.errorBase);
   }
   revalidatePath(RUTA);
   return { ok: true };

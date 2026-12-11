@@ -2,6 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { FilaGuardada } from "../../aplicacion/planSemanal/proyeccion";
 import { Decimal } from "../../domain/comun/decimal";
+import { idsConPlanVisible } from "./plan";
 
 /**
  * Lecturas de la proyección guardada (rebanada 1). Siempre con el cliente de
@@ -105,5 +106,7 @@ export async function listarDuenosVisibles(cliente: SupabaseClient, yoId: string
   for (const f of data as unknown as { ejecutivo_id: string; ejecutivo: { nombre: string } | null }[]) {
     vistos.set(f.ejecutivo_id, f.ejecutivo?.nombre ?? "Sin nombre");
   }
+  // Rebanada 2: también quienes solo tengan plan semanal guardado.
+  for (const [id, nombre] of await idsConPlanVisible(cliente, yoId, lunes)) vistos.set(id, nombre);
   return [...vistos].map(([id, nombre]) => ({ id, nombre })).sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
 }

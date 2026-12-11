@@ -27,6 +27,7 @@ export const MENSAJES_PLAN = {
   versionEnviada: "Este plan ya se envió y no se puede cambiar; crea una versión nueva para corregirlo.",
   sinVersionEnviada: "No hay una versión enviada de esta semana que copiar; sigue editando la que tienes.",
   sinSemanaAnterior: "No hay un plan de la semana anterior que copiar.",
+  confirmarReemplazo: "Tu borrador ya tiene bloques: copiar la semana anterior los reemplaza. Confirma para seguir.",
   bloqueNoEncontrado: "No se encontró ese bloque. Puede que ya se haya borrado o que no sea tuyo; recarga la página.",
   parametros: "No se pudieron leer las listas del plan. Avisa a Sistemas.",
   errorBase: "No se pudo guardar el plan. Inténtalo de nuevo; si sigue pasando, avisa a Sistemas.",
