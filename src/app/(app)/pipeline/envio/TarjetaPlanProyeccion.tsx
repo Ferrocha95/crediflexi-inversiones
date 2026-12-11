@@ -118,7 +118,7 @@ export function TarjetaPlanProyeccion({ semana, nombreArchivo, estado, plan, pro
           aria-describedby={estado.puedeDescargar ? undefined : "plan-descarga-ayuda"}
           icono={<Download aria-hidden="true" className="size-5" />}
         >
-          {T.descargar}
+          {T.descargarPlan}
         </Boton>
       </div>
       {!estado.puedeDescargar && (

@@ -2,6 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import ExcelJS from "exceljs";
 import { readFileSync } from "node:fs";
+import { MENSAJES_ENVIO_PLAN } from "../../src/aplicacion/envio/planYProyeccion";
 import { correoUnico, crearProspectoE2E, crearUsuarioE2E, entrar, type UsuarioE2E } from "./usuarios";
 
 // Envío del viernes (/pipeline/envio) en el navegador. Cada prueba crea su
@@ -45,7 +46,8 @@ test.describe("Envío del viernes", () => {
     await expect(archivos).toContainText("Con avisos");
     await expect(archivos).toContainText("1 prospecto por revisar");
     await expect(archivos).toContainText("Plan y proyección semanal");
-    await expect(archivos).toContainText("Llega con el módulo de Plan semanal y Proyección.");
+    await expect(archivos).toContainText(/PLAN Y PROYECCION SEMANAL DEL \d{2} (DE [A-Z]+ )?AL \d{2} DE [A-Z]+ DEL \d{4}\.xlsx/);
+    await expect(archivos).toContainText(MENSAJES_ENVIO_PLAN.planSinCapturar);
 
     const revision = page.getByRole("region", { name: "Revisión antes de enviar" });
     await expect(revision).toContainText("1 prospecto tiene avisos, de 2 activos.");
@@ -55,7 +57,7 @@ test.describe("Envío del viernes", () => {
     await sinViolaciones(page);
 
     const descarga = page.waitForEvent("download");
-    await archivos.getByRole("button", { name: "Descargar" }).click();
+    await archivos.getByRole("button", { name: "Descargar", exact: true }).click();
     const archivo = await descarga;
     expect(archivo.suggestedFilename()).toMatch(/^PIPELINE_[A-Z]+\.xlsx$/);
     const libro = new ExcelJS.Workbook();
@@ -93,7 +95,7 @@ test.describe("Envío del viernes", () => {
     await sinViolaciones(page);
 
     const descarga = page.waitForEvent("download");
-    await page.getByRole("button", { name: "Descargar" }).click();
+    await page.getByRole("button", { name: "Descargar", exact: true }).click();
     expect((await descarga).suggestedFilename()).toMatch(/^PIPELINE_[A-Z]+\.xlsx$/);
   });
 

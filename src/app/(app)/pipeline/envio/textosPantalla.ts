@@ -27,6 +27,7 @@ export const TEXTOS_ENVIO = {
   tituloBloqueos: "Antes de enviar",
   irAPlanSemanal: "Ir a Plan semanal",
   enviar: "Enviar plan y proyección",
+  descargarPlan: "Descargar plan y proyección",
   descargaCuandoEnviado: "La descarga se activa cuando el plan y la proyección tienen una versión enviada.",
   confirmarEnvio: "¿Enviar ahora? Una versión enviada ya no se puede cambiar; para corregirla habrá que crear una versión nueva.",
   siEnviar: "Sí, enviar",

@@ -36,7 +36,7 @@ test.describe("Inicio con datos", () => {
     const envio = page.getByRole("region", { name: "Envío del viernes" });
     await expect(envio).toContainText(/^.*Viernes \d{1,2} de [a-z]+ de \d{4}/);
     await expect(envio).toContainText(/PIPELINE_[A-Z]+\.xlsx\s*Con avisos/);
-    await expect(envio).toContainText(/Plan y proyección semanal\s*Pendiente/);
+    await expect(envio).toContainText(/PLAN Y PROYECCION SEMANAL DEL .*\.xlsx\s*Pendiente/);
 
     const r = await new AxeBuilder({ page }).withTags(ETIQUETAS_WCAG).analyze();
     expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`)).toEqual([]);
