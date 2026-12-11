@@ -28,13 +28,13 @@ describe("LIMITE_PLATAFORMA_MS (D2)", () => {
     expect(LIMITE_PLATAFORMA_MS).toBe(15_000);
   });
 
-  it("es la única definición del límite: ningún otro archivo de src/ escribe 15000", () => {
+  it("es la única definición del límite: ningún archivo de src/ salvo aplicacion/plataforma/conexion.ts escribe 15000", () => {
     const raiz = path.join(process.cwd(), "src");
-    const config = path.join(raiz, "servidor", "plataforma", "config.ts");
+    const conexion = path.join(raiz, "aplicacion", "plataforma", "conexion.ts");
     const conLiteral = readdirSync(raiz, { recursive: true, withFileTypes: true })
       .filter((d) => d.isFile() && /\.(ts|tsx)$/.test(d.name))
       .map((d) => path.join(d.parentPath, d.name))
-      .filter((f) => f !== config && /\b15_?000\b/.test(readFileSync(f, "utf8")));
+      .filter((f) => f !== conexion && /\b15_?000\b/.test(readFileSync(f, "utf8")));
     expect(conLiteral).toEqual([]);
   });
 });

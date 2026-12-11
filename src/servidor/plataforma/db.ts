@@ -1,5 +1,6 @@
 import "server-only";
 import { Pool, type PoolClient } from "pg";
+import { SQL_COMMIT, SQL_INICIO_LECTURA, SQL_ROLLBACK } from "../../aplicacion/plataforma/sql";
 import { fuentePlataforma, LIMITE_PLATAFORMA_MS } from "./config";
 
 /**
@@ -70,8 +71,6 @@ export function poolPlataforma(): Pool | null {
 
 export type Consultar = (sql: string, parametros?: readonly unknown[]) => Promise<Record<string, unknown>[]>;
 
-const INICIO = "begin isolation level repeatable read, read only";
-
 /**
  * Corre `trabajo` dentro de UNA transacción de solo lectura (repeatable read: todas
  * sus consultas ven la misma foto de la plataforma) y la cierra con commit. Si algo
@@ -94,14 +93,14 @@ export async function enLecturaPlataforma<T>(trabajo: (consultar: Consultar) => 
   };
 
   try {
-    await cliente.query(INICIO);
+    await cliente.query(SQL_INICIO_LECTURA);
     const valor = await trabajo(consultar);
-    await cliente.query("commit");
+    await cliente.query(SQL_COMMIT);
     cliente.release();
     return valor;
   } catch (err) {
     try {
-      await cliente.query("rollback");
+      await cliente.query(SQL_ROLLBACK);
     } catch {
       // La conexión puede estar rota; se descarta abajo de todos modos.
     }

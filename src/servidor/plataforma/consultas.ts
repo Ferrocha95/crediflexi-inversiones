@@ -1,11 +1,5 @@
 import "server-only";
-import {
-  COLUMNAS_EVENTOS,
-  COLUMNAS_VIGENTES,
-  TIPO_COLUMNA,
-  type ColumnaEvento,
-  type ColumnaVigente,
-} from "../../aplicacion/plataforma/columnas";
+import { GRUPOS_EVENTOS, SQL_CORTE, SQL_EVENTOS, SQL_VIGENTES, ZONA_HORARIA } from "../../aplicacion/plataforma/sql";
 import { codigoDeError, enLecturaPlataforma, ErrorPlataforma, type Consultar } from "./db";
 import { mensajeDeCodigo } from "./mensajes";
 
@@ -13,7 +7,8 @@ import { mensajeDeCodigo } from "./mensajes";
  * Consultas de solo lectura a la plataforma (manual de Data Science §1, §2 y §4;
  * plan_conexion_plataforma.md, versión 4, §2.2).
  *
- * - El SQL se construye con las listas de columnas.ts: nunca select *.
+ * - El SQL vive en src/aplicacion/plataforma/sql.ts (puro), que también usa el
+ *   script de verificación; aquí se reexporta con los mismos nombres.
  * - Cada lectura corre en UNA transacción de solo lectura (enLecturaPlataforma).
  *   Primero el corte —max(fecha_corte) de inversiones_vigentes— y luego las filas,
  *   así el corte que acompaña a las filas es de la misma foto de la plataforma.
@@ -21,49 +16,8 @@ import { mensajeDeCodigo } from "./mensajes";
  * - inversiones_eventos no tiene fecha_corte: el corte siempre sale de vigentes.
  */
 
-/** Zona de "hoy" (definición acordada: (now() at time zone 'America/Mexico_City')::date). */
-export const ZONA_HORARIA = "America/Mexico_City";
+export { GRUPOS_EVENTOS, SQL_CORTE, SQL_EVENTOS, SQL_VIGENTES, ZONA_HORARIA };
 
-/** Grupos de eventos que muestra la app (manual §2). */
-export const GRUPOS_EVENTOS = ["abiertos", "vencidos"] as const;
-
-/** Expresión del select para una columna: fechas como texto AAAA-MM-DD, decimales como texto. */
-function expresion(columna: ColumnaVigente | ColumnaEvento): string {
-  switch (TIPO_COLUMNA[columna]) {
-    case "fecha":
-      return `to_char(${columna}, 'YYYY-MM-DD') as ${columna}`;
-    case "decimal":
-      return `${columna}::text as ${columna}`;
-    default:
-      return columna;
-  }
-}
-
-const listaSelect = (columnas: readonly (ColumnaVigente | ColumnaEvento)[]) => columnas.map(expresion).join(",\n  ");
-
-/** Q1: corte más reciente, cuántos cortes hay y hoy ($1 = zona horaria). */
-export const SQL_CORTE = [
-  "select to_char(max(fecha_corte), 'YYYY-MM-DD') as corte,",
-  "  count(distinct fecha_corte)::int as cortes_distintos,",
-  "  to_char((now() at time zone $1)::date, 'YYYY-MM-DD') as hoy",
-  "from externo.inversiones_vigentes",
-].join("\n");
-
-/** Q2: vigentes del corte más reciente ($1 = corte de Q1). */
-export const SQL_VIGENTES = [
-  `select ${listaSelect(COLUMNAS_VIGENTES)}`,
-  "from externo.inversiones_vigentes",
-  "where fecha_corte = $1::date",
-  "order by fecha_fin, clave",
-].join("\n");
-
-/** Q3: aperturas y vencimientos del periodo del último corte ($1 = grupos). La vista no tiene fecha_corte. */
-export const SQL_EVENTOS = [
-  `select ${listaSelect(COLUMNAS_EVENTOS)}`,
-  "from externo.inversiones_eventos",
-  "where grupo = any($1::text[])",
-  "order by fecha_evento, clave",
-].join("\n");
 
 export type LecturaReal =
   | {

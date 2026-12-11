@@ -1,5 +1,15 @@
 import "server-only";
+import {
+  LIMITE_PLATAFORMA_MS,
+  MENSAJE_SSL_INSEGURO,
+  MENSAJE_URL_INVALIDA,
+  revisarUrlPlataforma,
+} from "../../aplicacion/plataforma/conexion";
 import { entornoActual, type Entorno } from "../supabase/config";
+
+// El límite, los mensajes de URL y su revisión viven en aplicacion/plataforma/conexion.ts
+// (puro, lo usa también el script de verificación); aquí se reexportan con los mismos nombres.
+export { LIMITE_PLATAFORMA_MS, MENSAJE_SSL_INSEGURO, MENSAJE_URL_INVALIDA };
 
 /**
  * Configuración de la conexión de solo lectura a la plataforma de Operaciones
@@ -13,9 +23,6 @@ import { entornoActual, type Entorno } from "../supabase/config";
  * real. Usa la fuente sintética por omisión y, si PLATAFORMA_DB_URL apunta a una
  * base, la ignora y avisa. Ningún mensaje ni aviso repite el valor de la variable.
  */
-
-/** Límite de espera de la plataforma: el usuario de lectura corta las consultas a 15 s (manual §3). Única definición (D2). */
-export const LIMITE_PLATAFORMA_MS = 15_000;
 
 const SEGUNDOS = LIMITE_PLATAFORMA_MS / 1000;
 
@@ -53,43 +60,11 @@ export const MENSAJE_DESACTIVADA_EN_PRODUCCION =
   'En producción la plataforma no se puede desactivar: PLATAFORMA_DB_URL no puede ser "desactivada" (eso es solo para pruebas fuera de producción). ' +
   "Sistemas debe poner la dirección de la plataforma y volver a desplegar.";
 
-export const MENSAJE_URL_INVALIDA =
-  "PLATAFORMA_DB_URL no es una dirección de PostgreSQL válida (debe empezar con postgresql://). " +
-  "Sistemas debe copiarla completa con el formato del manual de Data Science y volver a desplegar.";
-
-export const MENSAJE_SSL_INSEGURO =
-  "PLATAFORMA_DB_URL debe usar conexión cifrada con verificación del certificado (sslmode=require, como indica el manual). " +
-  "No se desactiva la verificación: si la plataforma rechaza el certificado, pide a Sistemas el certificado del proyecto.";
-
 /** Mensaje para la pantalla cuando la plataforma no responde a tiempo (lo usan las consultas). */
 export const MENSAJE_SIN_RESPUESTA =
   `La plataforma no respondió en ${SEGUNDOS} segundos. Intenta de nuevo en unos minutos; si sigue igual, avisa a Sistemas.`;
 
-const ESQUEMAS = new Set(["postgres:", "postgresql:"]);
-/** sslmode que sí cifran y verifican el certificado con pg (ver plan §2.5). */
-const SSLMODE_SEGUROS = new Set(["require", "verify-ca", "verify-full"]);
-
 const pareceUrlDeBase = (valor: string) => /^postgres(ql)?:\/\//i.test(valor);
-
-/** Revisa una URL real (solo en producción). Devuelve el mensaje de error o null. */
-function revisarUrl(valor: string): string | null {
-  let url: URL;
-  try {
-    url = new URL(valor);
-  } catch {
-    return MENSAJE_URL_INVALIDA;
-  }
-  if (!ESQUEMAS.has(url.protocol) || url.hostname === "") return MENSAJE_URL_INVALIDA;
-
-  const sslmode = url.searchParams.get("sslmode")?.toLowerCase();
-  const ssl = url.searchParams.get("ssl")?.toLowerCase();
-  const libpq = url.searchParams.get("uselibpqcompat")?.toLowerCase();
-  if (sslmode === undefined || !SSLMODE_SEGUROS.has(sslmode)) return MENSAJE_SSL_INSEGURO;
-  // Con semántica libpq, sslmode=require deja de verificar el certificado.
-  if (libpq === "true" || libpq === "1") return MENSAJE_SSL_INSEGURO;
-  if (ssl === "0" || ssl === "false") return MENSAJE_SSL_INSEGURO;
-  return null;
-}
 
 /**
  * Decide la fuente a partir del valor de PLATAFORMA_DB_URL y del entorno. Pura:
@@ -108,7 +83,7 @@ export function resolverFuente(valor: string | undefined, entorno: Entorno): Fue
   if (palabra === "") return { tipo: "error", mensaje: MENSAJE_SIN_CONFIG };
   if (palabra === "sintetica") return { tipo: "error", mensaje: MENSAJE_SINTETICA_EN_PRODUCCION };
   if (palabra === "desactivada") return { tipo: "error", mensaje: MENSAJE_DESACTIVADA_EN_PRODUCCION };
-  const problema = revisarUrl(limpio);
+  const problema = revisarUrlPlataforma(limpio);
   if (problema !== null) return { tipo: "error", mensaje: problema };
   return { tipo: "real" };
 }
