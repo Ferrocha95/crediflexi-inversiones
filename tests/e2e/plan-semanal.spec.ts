@@ -139,3 +139,61 @@ test.describe("capturas de /plan-semanal @capturas", () => {
     });
   }
 });
+
+// Rebanada 2, «Plan semanal guardado»: el ejecutivo dueño llena la rejilla de la
+// semana del plan (lunes a viernes × horas de la semilla) con ¿DÓNDE? y QUÉ de
+// las listas cerradas; cada celda se guarda sola, una celda vacía se libera y
+// una celda con un solo valor avisa y no guarda. Datos sintéticos.
+test.describe("plan semanal guardado", () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  test("el ejecutivo llena una celda, la libera, y una celda con solo ¿dónde? avisa sin guardar", async ({ page }) => {
+    const ejecutivo = await crearUsuarioE2E({ correo: correoUnico("ej.plan"), nombre: `Ej Plan ${Date.now()}`, rol: "EJECUTIVO" });
+
+    await entrar(page, ejecutivo.correo, ejecutivo.contrasena);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto("/plan-semanal#plan");
+    const seccion = page.locator("section#plan");
+    await expect(seccion.getByRole("heading", { level: 2, name: "Plan de lunes a viernes" })).toBeVisible();
+
+    const donde = (celda: string) => seccion.getByRole("combobox", { name: `${celda}, ¿dónde?`, exact: true });
+    const que = (celda: string) => seccion.getByRole("combobox", { name: `${celda}, qué`, exact: true });
+
+    // Las opciones salen de la semilla: listas cerradas, más la opción libre.
+    expect((await donde("Lunes 9:00").locator("option").allTextContents()).map((o) => o.trim())).toEqual(["¿Dónde? (libre)", "SUCURSAL", "CAMPO", "COMIDA"]);
+    expect((await que("Lunes 9:00").locator("option").allTextContents()).map((o) => o.trim())).toEqual([
+      "Qué (libre)",
+      "GESTION CARTERA",
+      "CARTA INVITACION",
+      "COMIDA",
+      "LLAMADAS",
+    ]);
+
+    // b y c. Llenar una celda: se guarda al tener los dos valores y sigue ahí al recargar.
+    await donde("Lunes 9:00").selectOption("SUCURSAL");
+    await expect(seccion.getByText("Lunes 9:00: falta qué para guardar el bloque.")).toBeVisible();
+    await que("Lunes 9:00").selectOption("LLAMADAS");
+    await expect(seccion.getByText("Lunes 9:00: guardado.")).toBeVisible();
+    await page.reload();
+    await expect(seccion.getByText(/^Versión 1 · borrador/)).toBeVisible();
+    await expect(donde("Lunes 9:00")).toHaveValue("SUCURSAL");
+    await expect(que("Lunes 9:00")).toHaveValue("LLAMADAS");
+
+    // d. Dejar la misma celda vacía: el bloque se borra.
+    await donde("Lunes 9:00").selectOption("");
+    await expect(seccion.getByText("Lunes 9:00: falta ¿dónde? para guardar el bloque.")).toBeVisible();
+    await que("Lunes 9:00").selectOption("");
+    await expect(seccion.getByText("Lunes 9:00: bloque libre.")).toBeVisible();
+    await page.reload();
+    await expect(seccion.getByText(/^Versión 1 · borrador/)).toBeVisible();
+    await expect(donde("Lunes 9:00")).toHaveValue("");
+    await expect(que("Lunes 9:00")).toHaveValue("");
+
+    // e. Solo ¿dónde?: avisa y no guarda.
+    await donde("Martes 10:00").selectOption("CAMPO");
+    await expect(seccion.getByText("Martes 10:00: falta qué para guardar el bloque.")).toBeVisible();
+    await page.reload();
+    await expect(donde("Martes 10:00")).toHaveValue("");
+    await expect(que("Martes 10:00")).toHaveValue("");
+    await expect(donde("Lunes 9:00")).toHaveValue("");
+  });
+});
