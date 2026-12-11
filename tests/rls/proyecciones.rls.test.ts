@@ -14,12 +14,22 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Registro, comoAdmin, type UsuarioCreado } from "./admin";
 import { CHECK_VIOLADO, PERMISO_DENEGADO, UNICO_VIOLADO } from "./ayudas";
 import { comoAnonimo, iniciarSesion, iniciarSesionConFactor } from "./clientes";
+import { sumarDias } from "../../src/aplicacion/pipeline/semana";
+import { semanaDelPlan } from "../../src/aplicacion/planSemanal/proyeccion";
 
 const admin = comoAdmin();
 const reg = new Registro(admin);
 
-const SEMANA = "2026-12-14"; // lunes
-const MARTES = "2026-12-15";
+// La base solo acepta versiones de la semana del plan (la siguiente, en hora de
+// la Ciudad de México): las fechas salen de ahí, no de un calendario fijo.
+const SEMANA = semanaDelPlan(new Date()).lunes;
+const MARTES = sumarDias(SEMANA, 1);
+const JUEVES = sumarDias(SEMANA, 3);
+const VIERNES = sumarDias(SEMANA, 4);
+const SABADO = sumarDias(SEMANA, 5);
+const VIERNES_ANTERIOR = sumarDias(SEMANA, -3);
+const LUNES_SIGUIENTE = sumarDias(SEMANA, 7);
+const LUNES_ANTERIOR = sumarDias(SEMANA, -7);
 
 let ejecutivo: UsuarioCreado;
 let companero: UsuarioCreado;
@@ -133,7 +143,7 @@ describe("el dueño escribe su proyección", () => {
     const v = await nuevaVersion(c);
     await nuevaFila(c, v, { prospecto_id: prospectoNoInteresado });
     await nuevaFila(c, v);
-    await nuevaFila(c, v, { fecha: "2026-12-17" });
+    await nuevaFila(c, v, { fecha: JUEVES });
     const { data } = await admin.from("proyeccion_filas").select("id").eq("version_id", v);
     expect(data).toHaveLength(3);
   });
@@ -142,7 +152,7 @@ describe("el dueño escribe su proyección", () => {
     const c = await como(ejecutivo);
     const v = await nuevaVersion(c);
     await nuevaFila(c, v, { cierre: 0, fecha: SEMANA });
-    await nuevaFila(c, v, { cierre: 100, fecha: "2026-12-18" });
+    await nuevaFila(c, v, { cierre: 100, fecha: VIERNES });
   });
 
   it("no crea una versión a nombre de otra persona", async () => {
@@ -176,8 +186,8 @@ describe("el dueño escribe su proyección", () => {
 
 describe("reglas de cada fila, en la base", () => {
   it.each([
-    ["sábado de la semana", { fecha: "2026-12-19" }],
-    ["viernes de la semana anterior", { fecha: "2026-12-11" }],
+    ["sábado de la semana", { fecha: SABADO }],
+    ["viernes de la semana anterior", { fecha: VIERNES_ANTERIOR }],
     ["sin fecha", { fecha: null }],
     ["% que no es de 10 en 10", { cierre: 35 }],
     ["% mayor que 100", { cierre: 110 }],
@@ -289,7 +299,7 @@ describe("gerente y director solo leen (la edición es la rebanada 4)", () => {
     expect(borrar.data ?? []).toEqual([]);
     expect(await filaAdmin(filaId)).toMatchObject({ cierre: 40 });
 
-    const crearVersion = await c.from("proyeccion_versiones").insert({ semana: "2026-12-21", numero: 1, ejecutivo_id: ejecutivo.id });
+    const crearVersion = await c.from("proyeccion_versiones").insert({ semana: LUNES_SIGUIENTE, numero: 1, ejecutivo_id: ejecutivo.id });
     expect(crearVersion.error?.code).toBe(PERMISO_DENEGADO);
   });
 });
@@ -314,8 +324,11 @@ describe("una versión enviada se congela", () => {
   });
 
   it("el dueño no la regresa a borrador ni le cambia la semana", async () => {
-    expect((await c.from("proyeccion_versiones").update({ estado: "borrador" }).eq("id", version)).error?.code).toBe(CHECK_VIOLADO);
-    expect((await c.from("proyeccion_versiones").update({ semana: "2026-12-21" }).eq("id", version)).error?.code).toBe(CHECK_VIOLADO);
+    // Bloqueado por el permiso (42501) o por el disparador de congelado (23514).
+    for (const cambio of [{ estado: "borrador" }, { semana: LUNES_SIGUIENTE }]) {
+      const { error } = await c.from("proyeccion_versiones").update(cambio).eq("id", version);
+      expect([PERMISO_DENEGADO, CHECK_VIOLADO]).toContain(error?.code);
+    }
     const { data } = await admin.from("proyeccion_versiones").select("estado, semana").eq("id", version).single();
     expect(data).toEqual({ estado: "enviada", semana: SEMANA });
   });
@@ -330,8 +343,162 @@ describe("una versión enviada se congela", () => {
     ]);
   });
 
-  it("no se repite el número de versión en la misma semana", async () => {
-    const { error } = await c.from("proyeccion_versiones").insert({ semana: SEMANA, numero: 1 });
-    expect(error?.code).toBe(UNICO_VIOLADO);
+  it("el número lo pone la base: pedir el 1 cuando ya existe la 1 enviada da la 2", async () => {
+    const { data, error } = await c.from("proyeccion_versiones").insert({ semana: SEMANA, numero: 1 }).select("numero").single();
+    expect(error).toBeNull();
+    expect(data?.numero).toBe(2);
+  });
+});
+
+// Hueco de seguridad de la migración 20261210120000 (revisión del 10/12/2026):
+// llamando directo a la base, el dueño podía marcar su borrador como enviada,
+// crear versiones de cualquier lunes y elegir el número de versión. La semana y
+// el número los pone la base; el envío solo pasa por public.enviar_proyeccion.
+describe("candados de versiones: el dueño no decide estado, semana ni número", () => {
+  it("el dueño no pasa su borrador a enviada con un UPDATE directo", async () => {
+    const c = await como(ejecutivo);
+    const v = await nuevaVersion(c);
+    const { error } = await c.from("proyeccion_versiones").update({ estado: "enviada" }).eq("id", v);
+    expect(error?.code).toBe(PERMISO_DENEGADO);
+    const { data } = await admin.from("proyeccion_versiones").select("estado, enviada_en").eq("id", v).single();
+    expect(data).toEqual({ estado: "borrador", enviada_en: null });
+  });
+
+  it("el número de versión lo asigna la base: pide el 7 y queda el 1", async () => {
+    const c = await como(ejecutivo);
+    const { data, error } = await c.from("proyeccion_versiones").insert({ semana: SEMANA, numero: 7 }).select("numero").single();
+    expect(error).toBeNull();
+    expect(data?.numero).toBe(1);
+  });
+
+  it("sin semana, la base pone la de la semana del plan", async () => {
+    const c = await como(ejecutivo);
+    const { data, error } = await c.from("proyeccion_versiones").insert({ numero: 1 }).select("semana, numero").single();
+    expect(error).toBeNull();
+    expect(data).toEqual({ semana: SEMANA, numero: 1 });
+  });
+
+  it.each([
+    ["el lunes siguiente a la semana del plan", () => LUNES_SIGUIENTE],
+    ["el lunes anterior a la semana del plan", () => LUNES_ANTERIOR],
+  ])("rechaza una versión para %s", async (_caso, lunes) => {
+    const c = await como(ejecutivo);
+    const { error } = await c.from("proyeccion_versiones").insert({ semana: lunes(), numero: 1 });
+    expect(error?.code).toBe(CHECK_VIOLADO);
+    const { data } = await admin.from("proyeccion_versiones").select("id").eq("ejecutivo_id", ejecutivo.id);
+    expect(data).toEqual([]);
+  });
+});
+
+describe("enviar_proyeccion: el único camino de borrador a enviada", () => {
+  let version: string;
+
+  beforeEach(async () => {
+    const c = await como(ejecutivo);
+    version = await nuevaVersion(c);
+    await nuevaFila(c, version);
+  });
+
+  const estadoDe = async (id: string) => {
+    const { data, error } = await admin.from("proyeccion_versiones").select("estado, enviada_en").eq("id", id).single();
+    if (error) throw new Error(error.message);
+    return data as { estado: string; enviada_en: string | null };
+  };
+
+  it("el dueño envía su borrador de la semana del plan; la hora la pone la base", async () => {
+    const c = await como(ejecutivo);
+    const { error } = await c.rpc("enviar_proyeccion", { p_version: version });
+    expect(error).toBeNull();
+    const v = await estadoDe(version);
+    expect(v.estado).toBe("enviada");
+    expect(v.enviada_en).not.toBeNull();
+  });
+
+  it.each([
+    ["un compañero", () => companero],
+    ["su gerente", () => gerente],
+    ["el Director Regional de su organización", () => director],
+    ["un Director Regional de otra organización", () => directorAjeno],
+  ])("%s no la envía", async (_quien, u) => {
+    const c = await como(u());
+    const { error } = await c.rpc("enviar_proyeccion", { p_version: version });
+    expect(error?.code).toBe(PERMISO_DENEGADO);
+    expect((await estadoDe(version)).estado).toBe("borrador");
+  });
+
+  it("el dueño sin segundo factor (aal1) no la envía", async () => {
+    const c = await iniciarSesion(ejecutivo.correo, ejecutivo.contrasena);
+    const { error } = await c.rpc("enviar_proyeccion", { p_version: version });
+    expect(error?.code).toBe(PERMISO_DENEGADO);
+    expect((await estadoDe(version)).estado).toBe("borrador");
+  });
+
+  it("anon no la envía", async () => {
+    const { error } = await comoAnonimo().rpc("enviar_proyeccion", { p_version: version });
+    expect(error).not.toBeNull();
+    expect((await estadoDe(version)).estado).toBe("borrador");
+  });
+
+  it("una versión ya enviada no se vuelve a enviar", async () => {
+    const c = await como(ejecutivo);
+    expect((await c.rpc("enviar_proyeccion", { p_version: version })).error).toBeNull();
+    const { error } = await c.rpc("enviar_proyeccion", { p_version: version });
+    expect(error?.code).toBe(CHECK_VIOLADO);
+  });
+
+  it("no envía una versión que no es de la semana del plan", async () => {
+    // Solo el administrador puede crear una versión de otra semana (preparación de la prueba).
+    const { data, error: errorAdmin } = await admin
+      .from("proyeccion_versiones")
+      .insert({ ejecutivo_id: ejecutivo.id, semana: LUNES_SIGUIENTE, numero: 1 })
+      .select("id")
+      .single();
+    if (errorAdmin) throw new Error(errorAdmin.message);
+    const otra = (data as { id: string }).id;
+    const c = await como(ejecutivo);
+    const { error } = await c.rpc("enviar_proyeccion", { p_version: otra });
+    expect(error?.code).toBe(CHECK_VIOLADO);
+    expect((await estadoDe(otra)).estado).toBe("borrador");
+  });
+});
+
+describe("una versión enviada no la cambia nadie más que el administrador", () => {
+  let version: string;
+  let filaId: string;
+
+  beforeEach(async () => {
+    const c = await como(ejecutivo);
+    version = await nuevaVersion(c);
+    filaId = await nuevaFila(c, version);
+    await enviar(version);
+  });
+
+  it.each([
+    ["el dueño", () => ejecutivo],
+    ["su gerente", () => gerente],
+    ["el Director Regional de su organización", () => director],
+  ])("%s no cambia la versión ni sus filas", async (_quien, u) => {
+    const c = await como(u());
+    for (const cambio of [{ estado: "borrador" }, { semana: LUNES_SIGUIENTE }]) {
+      const r = await c.from("proyeccion_versiones").update(cambio).eq("id", version).select("id");
+      expect(r.error !== null || (r.data ?? []).length === 0).toBe(true);
+    }
+    const ins = await c.from("proyeccion_filas").insert(filaDe(version));
+    expect(ins.error).not.toBeNull();
+    const upd = await c.from("proyeccion_filas").update({ cierre: 90 }).eq("id", filaId).select("id");
+    expect(upd.error !== null || (upd.data ?? []).length === 0).toBe(true);
+    const del = await c.from("proyeccion_filas").delete().eq("id", filaId).select("id");
+    expect(del.error !== null || (del.data ?? []).length === 0).toBe(true);
+
+    const { data } = await admin.from("proyeccion_versiones").select("estado, semana").eq("id", version).single();
+    expect(data).toEqual({ estado: "enviada", semana: SEMANA });
+    expect(await filaAdmin(filaId)).toMatchObject({ cierre: 40 });
+  });
+
+  it("el administrador sí puede borrarla (limpieza de pruebas)", async () => {
+    const { error } = await admin.from("proyeccion_versiones").delete().eq("id", version);
+    expect(error).toBeNull();
+    const { data } = await admin.from("proyeccion_filas").select("id").eq("id", filaId);
+    expect(data).toEqual([]);
   });
 });
