@@ -1,6 +1,7 @@
 import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { fechaDeTextoIso } from "../../src/aplicacion/fecha";
 import { semanaDelPlan } from "../../src/aplicacion/planSemanal/proyeccion";
 import { sumarDias } from "../../src/aplicacion/pipeline/semana";
 import { correoUnico, crearProspectoE2E, crearUsuarioE2E, entrar } from "./usuarios";
@@ -99,9 +100,10 @@ test.describe("proyección guardada", () => {
     await sinViolaciones(page);
   });
 
-  test("el gerente ve la proyección de su ejecutivo, sin botones para editarla", async ({ page, browser }) => {
+  test("el gerente ve y edita la proyección de su ejecutivo, con el aviso de que la está editando", async ({ page, browser }) => {
     const gerente = await crearUsuarioE2E({ correo: correoUnico("ger.proy2"), nombre: `Ger Proyeccion ${Date.now()}`, rol: "GERENTE" });
-    const ejecutivo = await crearUsuarioE2E({ correo: correoUnico("ej.proy2"), nombre: `Ej Proyeccion ${Date.now()}`, rol: "EJECUTIVO", jefeId: gerente.usuarioId });
+    const nombreEjecutivo = `Ej Proyeccion ${Date.now()}`;
+    const ejecutivo = await crearUsuarioE2E({ correo: correoUnico("ej.proy2"), nombre: nombreEjecutivo, rol: "EJECUTIVO", jefeId: gerente.usuarioId });
     const nombre = `Prospecto Sintético Equipo ${Date.now()}`;
     await crearProspectoE2E({ ejecutivoId: ejecutivo.usuarioId, nombre, contacto: "5512340002", estatus: "INTERESADO" });
     const semana = semanaDelPlan(new Date());
@@ -125,7 +127,17 @@ test.describe("proyección guardada", () => {
     await seccion.getByLabel("Ejecutivo").selectOption({ value: ejecutivo.usuarioId });
     await expect(seccion.getByRole("cell", { name: nombre, exact: true })).toBeVisible();
     await expect(seccion.getByText("$2,000.00 × 30% = $600.00")).toBeVisible();
-    await expect(seccion.getByRole("button", { name: /Editar la fila|Borrar la fila|Agregar a la proyección/ })).toHaveCount(0);
+    await expect(
+      seccion.getByText(
+        `Estás editando la proyección de ${nombreEjecutivo} para la semana del ${fechaDeTextoIso(semana.lunes)} al ${fechaDeTextoIso(semana.viernes)}. Solo ${nombreEjecutivo} la envía el viernes.`,
+        { exact: true },
+      ),
+    ).toBeVisible();
+
+    await seccion.getByRole("button", { name: `Editar la fila de ${nombre}`, exact: true }).click();
+    await seccion.getByLabel("% de cierre").selectOption({ label: "50%" });
+    await seccion.getByRole("button", { name: "Guardar cambios", exact: true }).click();
+    await expect(seccion.getByText("$2,000.00 × 50% = $1,000.00")).toBeVisible();
   });
 });
 

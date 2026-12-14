@@ -35,7 +35,7 @@ export async function listarEquipoEditable(cliente: SupabaseClient, yo: Pick<Usu
   if (yo.rol !== "GERENTE" && yo.rol !== "DIRECTOR_REGIONAL") return [];
   const { data, error } = await cliente
     .from("usuarios")
-    .select("id, nombre, rol, activo, jefe_id, sistemas, sucursal:sucursales(organizacion_id)");
+    .select("id, nombre, rol, activo, jefe_id, sistemas, sucursal:sucursales!usuarios_sucursal_id_fkey(organizacion_id)");
   if (error) throw new Error(MENSAJE_ERROR_LECTURA_EQUIPO);
 
   const personas: PersonaEquipo[] = [];
