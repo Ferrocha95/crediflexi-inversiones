@@ -275,7 +275,7 @@ describe("quién ve la proyección", () => {
   });
 });
 
-describe("gerente y director solo leen (la edición es la rebanada 4)", () => {
+describe("el gerente y el director editan la proyección de su equipo (rebanada 4)", () => {
   let version: string;
   let filaId: string;
 
@@ -288,9 +288,92 @@ describe("gerente y director solo leen (la edición es la rebanada 4)", () => {
   it.each([
     ["el gerente", () => gerente],
     ["el Director Regional", () => director],
-  ])("%s no agrega, edita ni borra filas del ejecutivo", async (_quien, u) => {
+  ])("%s agrega, edita y borra filas del borrador del ejecutivo", async (_quien, u) => {
     const c = await como(u());
-    const insertar = await c.from("proyeccion_filas").insert(filaDe(version));
+    const insertar = await c.from("proyeccion_filas").insert(filaDe(version, { fecha: JUEVES })).select("id").single();
+    expect(insertar.error).toBeNull();
+
+    const editar = await c.from("proyeccion_filas").update({ cierre: 90 }).eq("id", filaId).select("id");
+    expect(editar.error).toBeNull();
+    expect(editar.data).toHaveLength(1);
+    expect(await filaAdmin(filaId)).toMatchObject({ cierre: 90 });
+
+    const borrar = await c.from("proyeccion_filas").delete().eq("id", filaId).select("id");
+    expect(borrar.error).toBeNull();
+    expect(borrar.data).toHaveLength(1);
+  });
+
+  it.each([
+    ["el gerente", () => gerente],
+    ["el Director Regional", () => director],
+  ])("%s crea la versión del ejecutivo: queda a nombre del ejecutivo, número 1, borrador", async (_quien, u) => {
+    // Sin versión previa: el beforeEach creó una; el administrador la quita.
+    const quitar = await admin.from("proyeccion_versiones").delete().eq("id", version);
+    if (quitar.error) throw new Error(quitar.error.message);
+    const c = await como(u());
+    const { data, error } = await c.from("proyeccion_versiones").insert({ semana: SEMANA, ejecutivo_id: ejecutivo.id }).select("id").single();
+    expect(error).toBeNull();
+    const { data: creada } = await admin.from("proyeccion_versiones").select("ejecutivo_id, estado, numero").eq("id", (data as { id: string }).id).single();
+    expect(creada).toEqual({ ejecutivo_id: ejecutivo.id, estado: "borrador", numero: 1 });
+  });
+});
+
+// Rebanada 4 (plan C:\dev\informes\rebanada4_plan_edicion_equipo.md, decisiones del
+// 11/12/2026): el ámbito de escritura es el de lectura (gerente por cadena de
+// mando, director por organización), solo sobre ejecutivos activos; el
+// superior edita pero no envía; la base guarda quién creó y quién cambió.
+
+async function sucursalDe(u: UsuarioCreado): Promise<string> {
+  const { data, error } = await admin.from("usuarios").select("sucursal_id").eq("id", u.id).single();
+  if (error) throw new Error(error.message);
+  return data.sucursal_id as string;
+}
+
+describe("el superior edita la proyección de su equipo: ámbito e inversionista", () => {
+  it("el inversionista es un prospecto del ejecutivo, no del gerente", async () => {
+    const version = await nuevaVersion(await como(ejecutivo));
+    const prospectoDelGerente = await reg.crearProspecto({ ejecutivoId: gerente.id });
+    const c = await como(gerente);
+
+    const delEjecutivo = await c.from("proyeccion_filas").insert(filaDe(version)).select("id").single();
+    expect(delEjecutivo.error).toBeNull();
+
+    const delGerente = await c.from("proyeccion_filas").insert(filaDe(version, { prospecto_id: prospectoDelGerente }));
+    expect(delGerente.error?.code).toBe(CHECK_VIOLADO);
+    expect(delGerente.error?.message).toMatch(/prospecto activo del pipeline del dueño/);
+  });
+
+  it("el director edita a un ejecutivo de otra sucursal de su organización; el gerente de otra cadena no", async () => {
+    const lejano = await reg.crearUsuario({ sucursalId: await sucursalDe(otroGerente), jefeId: otroGerente.id });
+    const prospectoLejano = await reg.crearProspecto({ ejecutivoId: lejano.id });
+    const version = await nuevaVersion(await como(lejano));
+
+    const delDirector = await (await como(director)).from("proyeccion_filas").insert(filaDe(version, { prospecto_id: prospectoLejano })).select("id").single();
+    expect(delDirector.error).toBeNull();
+
+    const delGerente = await (await como(gerente)).from("proyeccion_filas").insert(filaDe(version, { prospecto_id: prospectoLejano }));
+    expect(delGerente.error?.code).toBe(PERMISO_DENEGADO);
+  });
+});
+
+describe("fuera del ámbito no se edita la proyección", () => {
+  let version: string;
+  let filaId: string;
+
+  beforeEach(async () => {
+    const c = await como(ejecutivo);
+    version = await nuevaVersion(c);
+    filaId = await nuevaFila(c, version);
+  });
+
+  it.each([
+    ["otro gerente (otra cadena de mando)", () => otroGerente],
+    ["el director de otra organización", () => directorAjeno],
+    ["un compañero ejecutivo", () => companero],
+    ["un usuario con la bandera Sistemas", () => sistemas],
+  ])("%s no agrega, edita ni borra filas, ni crea la versión del ejecutivo", async (_quien, u) => {
+    const c = await como(u());
+    const insertar = await c.from("proyeccion_filas").insert(filaDe(version, { fecha: JUEVES }));
     expect(insertar.error?.code).toBe(PERMISO_DENEGADO);
 
     const editar = await c.from("proyeccion_filas").update({ cierre: 90 }).eq("id", filaId).select("id");
@@ -299,8 +382,98 @@ describe("gerente y director solo leen (la edición es la rebanada 4)", () => {
     expect(borrar.data ?? []).toEqual([]);
     expect(await filaAdmin(filaId)).toMatchObject({ cierre: 40 });
 
-    const crearVersion = await c.from("proyeccion_versiones").insert({ semana: LUNES_SIGUIENTE, numero: 1, ejecutivo_id: ejecutivo.id });
-    expect(crearVersion.error?.code).toBe(PERMISO_DENEGADO);
+    const quitar = await admin.from("proyeccion_versiones").delete().eq("id", version);
+    if (quitar.error) throw new Error(quitar.error.message);
+    const crear = await c.from("proyeccion_versiones").insert({ semana: SEMANA, ejecutivo_id: ejecutivo.id });
+    expect(crear.error?.code).toBe(PERMISO_DENEGADO);
+  });
+
+  it("ni el gerente ni el director editan a un ejecutivo inactivo", async () => {
+    const inactivo = await reg.crearUsuario({ sucursalId: await sucursalDe(ejecutivo), jefeId: gerente.id });
+    const prospectoInactivo = await reg.crearProspecto({ ejecutivoId: inactivo.id });
+    const suya = await nuevaVersion(await como(inactivo));
+    const baja = await admin.from("usuarios").update({ activo: false }).eq("id", inactivo.id);
+    if (baja.error) throw new Error(baja.error.message);
+
+    for (const u of [gerente, director]) {
+      const { error } = await (await como(u)).from("proyeccion_filas").insert(filaDe(suya, { prospecto_id: prospectoInactivo }));
+      expect(error?.code).toBe(PERMISO_DENEGADO);
+    }
+  });
+
+  it("el director no edita la proyección de un gerente (solo se edita a ejecutivos)", async () => {
+    const prospectoDelGerente = await reg.crearProspecto({ ejecutivoId: gerente.id });
+    const delGerente = await nuevaVersion(await como(gerente));
+    const c = await como(director);
+    const { error } = await c.from("proyeccion_filas").insert(filaDe(delGerente, { prospecto_id: prospectoDelGerente }));
+    expect(error?.code).toBe(PERMISO_DENEGADO);
+    const crear = await c.from("proyeccion_versiones").insert({ semana: SEMANA, ejecutivo_id: otroGerente.id });
+    expect(crear.error?.code).toBe(PERMISO_DENEGADO);
+  });
+});
+
+describe("el superior no envía ni toca lo enviado", () => {
+  it.each([
+    ["el gerente", () => gerente],
+    ["el Director Regional", () => director],
+  ])("%s no envía la proyección del ejecutivo y no cambia una versión enviada", async (_quien, u) => {
+    const delEjecutivo = await como(ejecutivo);
+    const version = await nuevaVersion(delEjecutivo);
+    const filaId = await nuevaFila(delEjecutivo, version);
+    const c = await como(u());
+
+    const envio = await c.rpc("enviar_proyeccion", { p_version: version });
+    expect(envio.error?.code).toBe(PERMISO_DENEGADO);
+    expect(envio.error?.message).toMatch(/dueño/);
+    expect((await admin.from("proyeccion_versiones").select("estado").eq("id", version).single()).data).toEqual({ estado: "borrador" });
+
+    await enviar(version);
+    const insertar = await c.from("proyeccion_filas").insert(filaDe(version, { fecha: JUEVES }));
+    expect(insertar.error?.code).toBe(CHECK_VIOLADO);
+    expect(insertar.error?.message).toMatch(/^proyeccion_version_enviada/);
+    const editar = await c.from("proyeccion_filas").update({ cierre: 90 }).eq("id", filaId);
+    expect(editar.error?.code).toBe(CHECK_VIOLADO);
+    expect(await filaAdmin(filaId)).toMatchObject({ cierre: 40 });
+  });
+});
+
+describe("rastro: la base guarda quién creó y quién cambió la proyección", () => {
+  async function rastroFila(id: string) {
+    const { data, error } = await admin.from("proyeccion_filas").select("creado_por, actualizado_por, creado_en, actualizado_en").eq("id", id).single();
+    if (error) throw new Error(error.message);
+    return data as { creado_por: string | null; actualizado_por: string | null; creado_en: string; actualizado_en: string };
+  }
+
+  it("la fila que agrega el gerente queda a su nombre; al editarla el ejecutivo cambian actualizado_por y la fecha, no creado_por", async () => {
+    const version = await nuevaVersion(await como(ejecutivo));
+    const filaId = await nuevaFila(await como(gerente), version);
+    const creada = await rastroFila(filaId);
+    expect(creada).toMatchObject({ creado_por: gerente.id, actualizado_por: gerente.id });
+
+    const editar = await (await como(ejecutivo)).from("proyeccion_filas").update({ cierre: 70 }).eq("id", filaId).select("id");
+    expect(editar.error).toBeNull();
+    const editada = await rastroFila(filaId);
+    expect(editada).toMatchObject({ creado_por: gerente.id, actualizado_por: ejecutivo.id, creado_en: creada.creado_en });
+    expect(new Date(editada.actualizado_en).getTime()).toBeGreaterThan(new Date(creada.actualizado_en).getTime());
+  });
+
+  it("la versión que crea el gerente para su ejecutivo guarda quién la creó", async () => {
+    const { data, error } = await (await como(gerente)).from("proyeccion_versiones").insert({ semana: SEMANA, ejecutivo_id: ejecutivo.id }).select("id").single();
+    expect(error).toBeNull();
+    const { data: v } = await admin.from("proyeccion_versiones").select("ejecutivo_id, creado_por, actualizado_por").eq("id", (data as { id: string }).id).single();
+    expect(v).toEqual({ ejecutivo_id: ejecutivo.id, creado_por: gerente.id, actualizado_por: gerente.id });
+  });
+
+  it("el cliente no puede escribir creado_por ni actualizado_por", async () => {
+    const c = await como(ejecutivo);
+    const version = await nuevaVersion(c);
+    const filaId = await nuevaFila(c, version);
+    const insertar = await c.from("proyeccion_filas").insert(filaDe(version, { creado_por: companero.id }));
+    expect(insertar.error?.code).toBe(PERMISO_DENEGADO);
+    const editar = await c.from("proyeccion_filas").update({ actualizado_por: companero.id }).eq("id", filaId);
+    expect(editar.error?.code).toBe(PERMISO_DENEGADO);
+    const crear = await (await como(companero)).from("proyeccion_versiones").insert({ semana: SEMANA, creado_por: ejecutivo.id });
+    expect(crear.error?.code).toBe(PERMISO_DENEGADO);
   });
 });
 
