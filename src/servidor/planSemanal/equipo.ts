@@ -56,3 +56,26 @@ export async function listarEquipoEditable(cliente: SupabaseClient, yo: Pick<Usu
   // Con la fila de la base, igual que privado.usuario_actual().
   return equipoEditable(mia, personas).map((p) => ({ id: p.id, nombre: p.nombre }));
 }
+
+/**
+ * Rebanada 4, tramo 3: nombres de quienes hicieron el último cambio, para
+ * «Último cambio». Siempre con el cliente de la sesión de quien consulta (lo
+ * crea la página con crearClienteServidor y la llave publicable), nunca con una
+ * llave de servicio: RLS decide qué nombres se ven. El ejecutivo no ve la fila
+ * de su gerente o director, así que ese id no llega en el mapa y la pantalla
+ * dice «otra persona de la cadena de mando» (decisión P2). Solo entran al mapa
+ * los nombres que la base devolvió, de ids pedidos y no vacíos; nada se inventa.
+ * Si la lectura falla, mapa vacío: «Último cambio» usa el texto genérico y la
+ * sección no se cae.
+ */
+export async function nombresDeUsuarios(cliente: SupabaseClient, ids: readonly (string | null)[]): Promise<Map<string, string>> {
+  const pedidos = [...new Set(ids.filter((id): id is string => typeof id === "string" && id !== ""))];
+  const nombres = new Map<string, string>();
+  if (pedidos.length === 0) return nombres;
+  const { data, error } = await cliente.from("usuarios").select("id, nombre").in("id", pedidos);
+  if (error) return nombres;
+  for (const u of (data ?? []) as { id: string; nombre: string | null }[]) {
+    if (pedidos.includes(u.id) && typeof u.nombre === "string" && u.nombre.trim() !== "") nombres.set(u.id, u.nombre);
+  }
+  return nombres;
+}

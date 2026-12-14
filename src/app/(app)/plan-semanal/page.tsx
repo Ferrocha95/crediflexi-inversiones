@@ -2,7 +2,16 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import type { ReactNode } from "react";
 import { calcularAvance } from "../../../aplicacion/planSemanal/avance";
-import { armarProyeccion, esUuid, semanaDelPlan } from "../../../aplicacion/planSemanal/proyeccion";
+import {
+  elegirSemana,
+  opcionesSelector,
+  puedeEditarSeccion,
+  textoEstasEditando,
+  textoUltimoCambio,
+  ultimoCambio,
+  type Cambio,
+} from "../../../aplicacion/planSemanal/equipo";
+import { armarProyeccion, semanaDelPlan } from "../../../aplicacion/planSemanal/proyeccion";
 import { armarRejilla } from "../../../aplicacion/planSemanal/plan";
 import { fechaDeTextoIso } from "../../../aplicacion/fecha";
 import { formatearPesos } from "../../../domain/comun/formato";
@@ -18,6 +27,7 @@ import { TablaProyeccionGuardada } from "../../../componentes/planSemanal/TablaP
 import { Aviso } from "../../../componentes/ui/Aviso";
 import { leerPlanSemanal, type PlanSemanal } from "../../../servidor/excel/planSemanal";
 import { leerParametrosPlan, leerParametrosProyeccion } from "../../../servidor/parametros";
+import { listarEquipoEditable, nombresDeUsuarios } from "../../../servidor/planSemanal/equipo";
 import { leerVersionesPlan, MENSAJE_ERROR_LECTURA_PLAN } from "../../../servidor/planSemanal/plan";
 import {
   leerVersiones,
@@ -46,6 +56,10 @@ export const metadata: Metadata = {
  * Rebanada 2, «Plan semanal guardado» (10/12/2026): el plan de lunes a viernes
  * tampoco sale ya del archivo de ejemplo: se guarda en la base, con las listas y
  * horas de la semilla. Mismas reglas de quién edita y quién ve.
+ * Rebanada 4, «Edición del equipo» (14/12/2026): el gerente y el director
+ * también editan la semana de su equipo editable (aunque el ejecutivo aún no
+ * tenga versión); solo el dueño la envía el viernes. Cada versión dice quién
+ * hizo el último cambio.
  * La meta es mensual (confirmado con Félix, 2/12/2026); no se deriva una meta
  * semanal. Que meta y captado vengan en esa hoja sigue siendo un SUPUESTO de
  * formato (FORMATOS_EXCEL.md §5); lo captado deberá salir de Cartera.
@@ -225,13 +239,38 @@ function Contenido({
   );
 }
 
-/** Roles que revisan la proyección de otros (solo lectura en esta rebanada). */
+/** Roles con selector «Ejecutivo»: editan la semana de su equipo y ven, de solo lectura, la de los demás visibles. */
 const REVISAN = new Set(["GERENTE", "DIRECTOR_REGIONAL"]);
+
+type ClienteSesion = Awaited<ReturnType<typeof crearClienteServidor>>;
+
+/**
+ * 3. De quién es la semana que se muestra (rebanada 4, tramo 3): el equipo
+ * editable completo y los visibles de solo lectura, leídos con la sesión, y la
+ * elección de ?ejecutivo= sobre esas opciones (un id que no salió de la base no
+ * se acepta). Si una lectura falla, el error sube a la sección.
+ */
+async function leerSemanaElegida(cliente: ClienteSesion, usuario: UsuarioSesion, pedido: string | undefined, lunes: string) {
+  const revisa = REVISAN.has(usuario.rol);
+  const [equipo, visibles] = revisa
+    ? await Promise.all([listarEquipoEditable(cliente, usuario), listarDuenosVisibles(cliente, usuario.id, lunes)])
+    : [[], []];
+  const opciones = opcionesSelector(equipo, visibles);
+  return { revisa, opciones, elegida: elegirSemana(usuario, pedido, opciones) };
+}
+
+/** El último cambio de la versión y los nombres que la sesión deja leer (nunca lanza error). */
+async function leerUltimoCambio(cliente: ClienteSesion, usuario: UsuarioSesion, cambios: readonly Cambio[] | undefined) {
+  const cambio = ultimoCambio(cambios ?? []);
+  const nombres =
+    cambio?.por && cambio.por !== usuario.id ? await nombresDeUsuarios(cliente, [cambio.por]) : new Map<string, string>();
+  return { cambio, nombres };
+}
 
 /**
  * Sección «Proyección» (destino del menú: /plan-semanal#proyeccion). Semana del
- * plan, versiones de la persona elegida (la propia por omisión) y, si es su
- * propio borrador, el formulario y la tabla editable.
+ * plan, versiones de la persona elegida (la propia por omisión) y, si es un
+ * borrador propio o de alguien del equipo, el formulario y la tabla editable.
  */
 async function SeccionProyeccion({ usuario, pedido }: { readonly usuario: UsuarioSesion; readonly pedido: string | undefined }) {
   const semana = semanaDelPlan(new Date());
@@ -249,16 +288,14 @@ async function SeccionProyeccion({ usuario, pedido }: { readonly usuario: Usuari
   let datos;
   try {
     const cliente = await crearClienteServidor();
-    const revisa = REVISAN.has(usuario.rol);
-    const duenos = revisa ? await listarDuenosVisibles(cliente, usuario.id, semana.lunes) : [];
-    const duenoId = revisa && esUuid(pedido) && duenos.some((d) => d.id === pedido) ? pedido : usuario.id;
-    const propia = duenoId === usuario.id;
+    const { revisa, opciones, elegida } = await leerSemanaElegida(cliente, usuario, pedido, semana.lunes);
     const [versiones, prospectos, parametros] = await Promise.all([
-      leerVersiones(cliente, duenoId, semana.lunes),
-      propia ? listarProspectosElegibles(cliente, usuario.id) : Promise.resolve([]),
+      leerVersiones(cliente, elegida.id, semana.lunes),
+      elegida.propia || elegida.enEquipo ? listarProspectosElegibles(cliente, elegida.id) : Promise.resolve([]),
       leerParametrosProyeccion(),
     ]);
-    datos = { revisa, duenos, duenoId, propia, versiones, prospectos, parametros };
+    const { cambio, nombres } = await leerUltimoCambio(cliente, usuario, versiones.at(-1)?.cambios);
+    datos = { revisa, opciones, elegida, versiones, prospectos, parametros, cambio, nombres };
   } catch {
     return (
       <section id="proyeccion" aria-labelledby="titulo-proyeccion" className="flex scroll-mt-6 flex-col gap-3">
@@ -270,25 +307,35 @@ async function SeccionProyeccion({ usuario, pedido }: { readonly usuario: Usuari
     );
   }
 
-  const { revisa, duenos, duenoId, propia, versiones, prospectos, parametros } = datos;
+  const { revisa, opciones, elegida, versiones, prospectos, parametros, cambio, nombres } = datos;
+  const { propia, enEquipo } = elegida;
   const ultima = versiones.at(-1);
   const anteriores = versiones.slice(0, -1).reverse();
-  const editable = propia && (ultima === undefined || ultima.estado === "borrador");
+  const editable = puedeEditarSeccion({ propia, enEquipo, estado: ultima?.estado ?? null });
   const filasUltima = ultima?.filas ?? [];
+  // Solo en la semana de alguien del equipo; en la propia no se pasan.
+  const ejecutivoId = propia ? undefined : elegida.id;
+  const nombreDueno = propia ? undefined : (elegida.nombre ?? undefined);
 
   return (
     <section id="proyeccion" aria-labelledby="titulo-proyeccion" className="flex scroll-mt-6 flex-col gap-4">
       {encabezado}
-      {revisa && <SelectorDuenoProyeccion duenos={duenos} actual={propia ? "" : duenoId} />}
+      {revisa && <SelectorDuenoProyeccion opciones={opciones} actual={propia ? "" : elegida.id} />}
+      {enEquipo && elegida.nombre !== null && (
+        <Aviso tono="info" titulo={textoEstasEditando("proyeccion", elegida.nombre, semana)} />
+      )}
       {ultima && (
         <p className="text-sm text-hielo">
           Versión {ultima.numero} · {ultima.estado === "enviada" ? "enviada, ya no cambia" : "borrador"}
         </p>
       )}
+      {cambio && <p className="text-sm text-hielo">{textoUltimoCambio(cambio, usuario.id, nombres)}</p>}
       <ProveedorEdicionProyeccion>
         {editable &&
           (parametros.ok ? (
             <FormularioProyeccion
+              ejecutivoId={ejecutivoId}
+              nombreDueno={nombreDueno}
               prospectos={prospectos}
               opcionesCierre={parametros.valor.opcionesCierre}
               semana={semana}
@@ -307,7 +354,7 @@ async function SeccionProyeccion({ usuario, pedido }: { readonly usuario: Usuari
           ))}
         <TablaProyeccionGuardada vista={armarProyeccion(filasUltima)} editable={editable && parametros.ok} />
       </ProveedorEdicionProyeccion>
-      {propia && ultima?.estado === "enviada" && <BotonVersionNueva />}
+      {(propia || enEquipo) && ultima?.estado === "enviada" && <BotonVersionNueva ejecutivoId={ejecutivoId} />}
       {anteriores.map((v) => (
         <details key={v.id} className="rounded-xl border border-hielo/20 p-4">
           <summary className="cursor-pointer font-semibold">
@@ -325,8 +372,8 @@ async function SeccionProyeccion({ usuario, pedido }: { readonly usuario: Usuari
 /**
  * Sección «Plan de lunes a viernes» (rebanada 2, id plan). Semana del plan,
  * versiones de la persona elegida en el selector «Ejecutivo» de la proyección
- * (la propia por omisión). Solo el dueño de un borrador edita la rejilla; el
- * gerente y el director la ven de solo lectura.
+ * (la propia por omisión). La rejilla la edita el dueño o su superior mientras
+ * sea borrador; quien solo la ve, de solo lectura.
  */
 async function SeccionPlan({ usuario, pedido }: { readonly usuario: UsuarioSesion; readonly pedido: string | undefined }) {
   const semana = semanaDelPlan(new Date());
@@ -339,12 +386,10 @@ async function SeccionPlan({ usuario, pedido }: { readonly usuario: UsuarioSesio
   let datos;
   try {
     const cliente = await crearClienteServidor();
-    const revisa = REVISAN.has(usuario.rol);
-    const duenos = revisa ? await listarDuenosVisibles(cliente, usuario.id, semana.lunes) : [];
-    const dueno = revisa && esUuid(pedido) ? duenos.find((d) => d.id === pedido) : undefined;
-    const duenoId = dueno?.id ?? usuario.id;
-    const [versiones, parametros] = await Promise.all([leerVersionesPlan(cliente, duenoId, semana.lunes), leerParametrosPlan()]);
-    datos = { dueno, versiones, parametros };
+    const { elegida } = await leerSemanaElegida(cliente, usuario, pedido, semana.lunes);
+    const [versiones, parametros] = await Promise.all([leerVersionesPlan(cliente, elegida.id, semana.lunes), leerParametrosPlan()]);
+    const { cambio, nombres } = await leerUltimoCambio(cliente, usuario, versiones.at(-1)?.cambios);
+    datos = { elegida, versiones, parametros, cambio, nombres };
   } catch {
     return (
       <section id="plan" aria-labelledby="titulo-plan" className="flex scroll-mt-6 flex-col gap-3">
@@ -356,7 +401,7 @@ async function SeccionPlan({ usuario, pedido }: { readonly usuario: UsuarioSesio
     );
   }
 
-  const { dueno, versiones, parametros } = datos;
+  const { elegida, versiones, parametros, cambio, nombres } = datos;
   if (!parametros.ok) {
     return (
       <section id="plan" aria-labelledby="titulo-plan" className="flex scroll-mt-6 flex-col gap-3">
@@ -369,28 +414,39 @@ async function SeccionPlan({ usuario, pedido }: { readonly usuario: UsuarioSesio
   }
 
   const { lugares, tareas, horas } = parametros.valor;
-  const propia = dueno === undefined;
+  const { propia, enEquipo } = elegida;
   const ultima = versiones.at(-1);
   const anteriores = versiones.slice(0, -1).reverse();
-  const editable = propia && (ultima === undefined || ultima.estado === "borrador");
+  const editable = puedeEditarSeccion({ propia, enEquipo, estado: ultima?.estado ?? null });
+  // Solo en la semana de alguien del equipo; en la propia no se pasan.
+  const ejecutivoId = propia ? undefined : elegida.id;
+  const nombreDueno = propia ? undefined : (elegida.nombre ?? undefined);
   const rejilla = armarRejilla(semana, horas, ultima?.bloques ?? []);
 
   return (
     <section id="plan" aria-labelledby="titulo-plan" className="flex scroll-mt-6 flex-col gap-4">
       {encabezado}
       <p className="text-hielo">
-        {propia ? "Tu plan" : `Plan de ${dueno.nombre}`} para la semana del {fechaDeTextoIso(semana.lunes)} al{" "}
+        {propia ? "Tu plan" : `Plan de ${elegida.nombre}`} para la semana del {fechaDeTextoIso(semana.lunes)} al{" "}
         {fechaDeTextoIso(semana.viernes)}. Cada bloque va libre o con ¿dónde? y qué.
       </p>
+      {enEquipo && elegida.nombre !== null && <Aviso tono="info" titulo={textoEstasEditando("plan", elegida.nombre, semana)} />}
       {ultima && (
         <p className="text-sm text-hielo">
           Versión {ultima.numero} · {ultima.estado === "enviada" ? "enviada, ya no cambia" : "borrador"}
         </p>
       )}
+      {cambio && <p className="text-sm text-hielo">{textoUltimoCambio(cambio, usuario.id, nombres)}</p>}
       {editable ? (
         <>
-          <BotonCopiarSemana />
-          <RejillaPlanEditable key={ultima?.id ?? "nueva"} rejilla={rejilla} lugares={lugares} tareas={tareas} />
+          <BotonCopiarSemana ejecutivoId={ejecutivoId} nombreDueno={nombreDueno} />
+          <RejillaPlanEditable
+            ejecutivoId={ejecutivoId}
+            key={ultima?.id ?? "nueva"}
+            rejilla={rejilla}
+            lugares={lugares}
+            tareas={tareas}
+          />
         </>
       ) : ultima === undefined ? (
         <p className="text-hielo">Todavía no hay plan guardado para esta semana.</p>
@@ -403,7 +459,7 @@ async function SeccionPlan({ usuario, pedido }: { readonly usuario: UsuarioSesio
           las horas actuales del plan; se conservan en la base.
         </Aviso>
       )}
-      {propia && ultima?.estado === "enviada" && <BotonVersionNuevaPlan />}
+      {(propia || enEquipo) && ultima?.estado === "enviada" && <BotonVersionNuevaPlan ejecutivoId={ejecutivoId} />}
       {anteriores.map((v) => (
         <details key={v.id} className="rounded-xl border border-hielo/20 p-4">
           <summary className="cursor-pointer font-semibold">

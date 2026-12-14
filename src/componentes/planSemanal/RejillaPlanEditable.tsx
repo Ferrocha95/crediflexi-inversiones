@@ -28,10 +28,16 @@ export function RejillaPlanEditable({
   rejilla,
   lugares,
   tareas,
+  ejecutivoId,
 }: {
   readonly rejilla: RejillaPlan;
   readonly lugares: readonly string[];
   readonly tareas: readonly string[];
+  /**
+   * Solo cuando el superior edita el plan de alguien de su equipo (rebanada 4,
+   * tramo 3): se manda al guardar cada bloque. En el propio no se pasa.
+   */
+  readonly ejecutivoId?: string;
 }) {
   const [valores, setValores] = useState<Record<string, ValorCelda>>(() => {
     const inicial: Record<string, ValorCelda> = {};
@@ -54,7 +60,10 @@ export function RejillaPlanEditable({
       return;
     }
     iniciar(async () => {
-      const r = await guardarBloque({ fecha, hora, donde: nuevo.donde, que: nuevo.que });
+      const r =
+        ejecutivoId === undefined
+          ? await guardarBloque({ fecha, hora, donde: nuevo.donde, que: nuevo.que })
+          : await guardarBloque({ fecha, hora, donde: nuevo.donde, que: nuevo.que }, ejecutivoId);
       if (r.ok) setEstado({ tono: "ok", texto: vacio ? `${nombre}: bloque libre.` : `${nombre}: guardado.` });
       else setEstado({ tono: "error", texto: `${nombre}: ${Object.values(r.errores)[0] ?? r.mensaje}` });
     });

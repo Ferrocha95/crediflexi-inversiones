@@ -1,5 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Cambio } from "../../aplicacion/planSemanal/equipo";
 import type { FilaGuardada } from "../../aplicacion/planSemanal/proyeccion";
 import { Decimal } from "../../domain/comun/decimal";
 import { idsConPlanVisible } from "./plan";
@@ -20,6 +21,12 @@ export interface VersionProyeccion {
   readonly estado: "borrador" | "enviada";
   readonly enviadaEn: string | null;
   readonly filas: readonly FilaGuardada[];
+  /**
+   * Rastro de la versión y de cada fila (actualizado_por y actualizado_en), para
+   * «Último cambio» (rebanada 4, tramo 3). Opcional: quien arma versiones a mano
+   * (pruebas del Excel) no tiene que darlo.
+   */
+  readonly cambios?: readonly Cambio[];
 }
 
 export interface ProspectoElegible {
@@ -39,6 +46,8 @@ interface FilaBase {
   cantidad: number | string;
   cierre: number | string;
   prospecto: { nombre: string; archivado_en: string | null } | null;
+  actualizado_por: string | null;
+  actualizado_en: string;
 }
 
 interface VersionBase {
@@ -46,6 +55,8 @@ interface VersionBase {
   numero: number;
   estado: "borrador" | "enviada";
   enviada_en: string | null;
+  actualizado_por: string | null;
+  actualizado_en: string;
   filas: FilaBase[];
 }
 
@@ -57,7 +68,7 @@ export async function leerVersiones(cliente: SupabaseClient, ejecutivoId: string
   const { data, error } = await cliente
     .from("proyeccion_versiones")
     .select(
-      "id, numero, estado, enviada_en, filas:proyeccion_filas(id, prospecto_id, fecha, cantidad, cierre, prospecto:prospectos(nombre, archivado_en))",
+      "id, numero, estado, enviada_en, actualizado_por, actualizado_en, filas:proyeccion_filas(id, prospecto_id, fecha, cantidad, cierre, actualizado_por, actualizado_en, prospecto:prospectos(nombre, archivado_en))",
     )
     .eq("ejecutivo_id", ejecutivoId)
     .eq("semana", lunes)
@@ -79,6 +90,10 @@ export async function leerVersiones(cliente: SupabaseClient, ejecutivoId: string
         cierre: decimal(f.cierre),
         prospectoArchivado: f.prospecto?.archivado_en != null,
       })),
+    cambios: [
+      { por: v.actualizado_por, en: v.actualizado_en },
+      ...v.filas.map((f) => ({ por: f.actualizado_por, en: f.actualizado_en })),
+    ],
   }));
 }
 

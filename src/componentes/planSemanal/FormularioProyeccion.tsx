@@ -21,6 +21,34 @@ export interface PropsFormularioProyeccion {
   readonly opcionesCierre: readonly number[];
   readonly semana: { readonly lunes: string; readonly viernes: string };
   readonly filas: readonly FilaParaEditar[];
+  /**
+   * Solo cuando el superior edita la semana de alguien de su equipo (rebanada 4,
+   * tramo 3): el id del ejecutivo, que se manda al crear la fila. En la propia
+   * no se pasa y el formulario se comporta como antes.
+   */
+  readonly ejecutivoId?: string;
+  /** Nombre del ejecutivo tal como llegó de la lectura del servidor; sin él, texto genérico. */
+  readonly nombreDueno?: string;
+}
+
+/** Ayuda del inversionista y texto sin prospectos: de quién es el pipeline. */
+function textosPipeline(ejecutivoId: string | undefined, nombreDueno: string | undefined) {
+  if (ejecutivoId === undefined) {
+    return {
+      ayuda: "De los prospectos de tu pipeline.",
+      sinProspectos: "No tienes prospectos activos en tu pipeline. Agrega uno en el Pipeline para proyectarlo aquí.",
+    };
+  }
+  const nombre = nombreDueno?.trim();
+  return nombre
+    ? {
+        ayuda: `De los prospectos del pipeline de ${nombre}.`,
+        sinProspectos: `${nombre} no tiene prospectos activos en su pipeline. Agrega uno en el Pipeline para proyectarlo aquí.`,
+      }
+    : {
+        ayuda: "De los prospectos del pipeline de este ejecutivo.",
+        sinProspectos: "Este ejecutivo no tiene prospectos activos en su pipeline. Pídele que agregue uno en el Pipeline para proyectarlo aquí.",
+      };
 }
 
 const VACIA: EntradaFila = { prospectoId: "", fecha: "", cantidad: "", cierre: "" };
@@ -42,7 +70,10 @@ function Formulario({
   opcionesCierre,
   semana,
   fila,
+  ejecutivoId,
+  nombreDueno,
 }: PropsFormularioProyeccion & { readonly fila: FilaParaEditar | undefined }) {
+  const textos = textosPipeline(ejecutivoId, nombreDueno);
   const { editar } = useEdicionProyeccion();
   const [valores, setValores] = useState<EntradaFila>(
     fila ? { prospectoId: fila.prospectoId, fecha: fila.fecha, cantidad: fila.cantidad, cierre: fila.cierre } : VACIA,
@@ -57,7 +88,12 @@ function Formulario({
   const enviar = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     iniciar(async () => {
-      const r = fila ? await editarFilaProyeccion(fila.id, valores) : await crearFilaProyeccion(valores);
+      // Editar no lleva ejecutivoId: el dueño sale de la fila. Crear lo lleva solo en la semana de alguien del equipo.
+      const r = fila
+        ? await editarFilaProyeccion(fila.id, valores)
+        : ejecutivoId === undefined
+          ? await crearFilaProyeccion(valores)
+          : await crearFilaProyeccion(valores, ejecutivoId);
       if (r.ok) {
         setRespuesta(null);
         setValores(VACIA);
@@ -95,13 +131,11 @@ function Formulario({
         </Aviso>
       )}
       {sinProspectos ? (
-        <p className="text-hielo">
-          No tienes prospectos activos en tu pipeline. Agrega uno en el Pipeline para proyectarlo aquí.
-        </p>
+        <p className="text-hielo">{textos.sinProspectos}</p>
       ) : (
         <>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Campo id="proyeccion-prospectoId" etiqueta="Inversionista" error={errores.prospectoId} ayuda="De los prospectos de tu pipeline.">
+            <Campo id="proyeccion-prospectoId" etiqueta="Inversionista" error={errores.prospectoId} ayuda={textos.ayuda}>
               <Selector
                 id="proyeccion-prospectoId"
                 value={valores.prospectoId}

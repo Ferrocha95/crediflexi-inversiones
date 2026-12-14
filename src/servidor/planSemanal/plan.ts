@@ -1,5 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Cambio } from "../../aplicacion/planSemanal/equipo";
 import type { BloqueGuardado } from "../../aplicacion/planSemanal/plan";
 
 /**
@@ -18,6 +19,12 @@ export interface VersionPlan {
   readonly estado: "borrador" | "enviada";
   readonly enviadaEn: string | null;
   readonly bloques: readonly BloqueGuardado[];
+  /**
+   * Rastro de la versión y de cada bloque (actualizado_por y actualizado_en), para
+   * «Último cambio» (rebanada 4, tramo 3). Opcional: quien arma versiones a mano
+   * (pruebas del Excel) no tiene que darlo.
+   */
+  readonly cambios?: readonly Cambio[];
 }
 
 interface VersionBase {
@@ -25,7 +32,17 @@ interface VersionBase {
   numero: number;
   estado: "borrador" | "enviada";
   enviada_en: string | null;
-  bloques: { id: string; fecha: string; hora: string; donde: string; que: string }[];
+  actualizado_por: string | null;
+  actualizado_en: string;
+  bloques: {
+    id: string;
+    fecha: string;
+    hora: string;
+    donde: string;
+    que: string;
+    actualizado_por: string | null;
+    actualizado_en: string;
+  }[];
 }
 
 /** La base guarda la hora como time ("09:00:00"); la app la usa como "09:00". */
@@ -35,7 +52,9 @@ const horaCorta = (h: string) => h.slice(0, 5);
 export async function leerVersionesPlan(cliente: SupabaseClient, ejecutivoId: string, lunes: string): Promise<VersionPlan[]> {
   const { data, error } = await cliente
     .from("plan_versiones")
-    .select("id, numero, estado, enviada_en, bloques:plan_bloques(id, fecha, hora, donde, que)")
+    .select(
+      "id, numero, estado, enviada_en, actualizado_por, actualizado_en, bloques:plan_bloques(id, fecha, hora, donde, que, actualizado_por, actualizado_en)",
+    )
     .eq("ejecutivo_id", ejecutivoId)
     .eq("semana", lunes)
     .order("numero", { ascending: true });
@@ -48,6 +67,10 @@ export async function leerVersionesPlan(cliente: SupabaseClient, ejecutivoId: st
     bloques: v.bloques
       .map((b) => ({ id: b.id, fecha: b.fecha, hora: horaCorta(b.hora), donde: b.donde, que: b.que }))
       .sort((a, b) => (a.fecha === b.fecha ? a.hora.localeCompare(b.hora) : a.fecha.localeCompare(b.fecha))),
+    cambios: [
+      { por: v.actualizado_por, en: v.actualizado_en },
+      ...v.bloques.map((b) => ({ por: b.actualizado_por, en: b.actualizado_en })),
+    ],
   }));
 }
 

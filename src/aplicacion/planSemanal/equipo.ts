@@ -77,3 +77,106 @@ export interface SeccionEditable {
 export function puedeEditarSeccion(s: SeccionEditable): boolean {
   return (s.propia || s.enEquipo) && s.estado !== "enviada";
 }
+
+// ---------------------------------------------------------------------------
+// Rebanada 4, tramo 3 (pantalla; plan: C:\dev\informes\rebanada4_tramo3_plan.md;
+// decisiones P1 y P2 de Fernando del 14/12/2026): selector, semana elegida,
+// aviso «Estás editando…» y «Último cambio».
+// ---------------------------------------------------------------------------
+
+/** Una persona del selector «Ejecutivo». soloLectura: se ve, pero no se edita (fuera del equipo editable). */
+export interface OpcionSelector {
+  readonly id: string;
+  readonly nombre: string;
+  readonly soloLectura: boolean;
+}
+
+const porNombre = (a: { nombre: string }, b: { nombre: string }) => a.nombre.localeCompare(b.nombre, "es");
+
+/** El equipo editable completo (tenga o no versión) más quien solo se puede ver, sin repetir y por nombre. */
+export function opcionesSelector(
+  equipo: readonly { readonly id: string; readonly nombre: string }[],
+  visibles: readonly { readonly id: string; readonly nombre: string }[],
+): OpcionSelector[] {
+  const opciones = new Map<string, OpcionSelector>();
+  for (const p of equipo) opciones.set(p.id, { id: p.id, nombre: p.nombre, soloLectura: false });
+  for (const p of visibles) if (!opciones.has(p.id)) opciones.set(p.id, { id: p.id, nombre: p.nombre, soloLectura: true });
+  return [...opciones.values()].sort(porNombre);
+}
+
+/** De quién es la semana que se muestra. nombre: null si es la propia. */
+export interface SemanaElegida {
+  readonly id: string;
+  readonly nombre: string | null;
+  readonly propia: boolean;
+  readonly enEquipo: boolean;
+}
+
+const RE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const REVISAN = new Set(["GERENTE", "DIRECTOR_REGIONAL"]);
+
+/**
+ * La semana pedida en ?ejecutivo=, si quien consulta es gerente o director y la
+ * persona está en su selector; si no, la propia (como antes).
+ */
+export function elegirSemana(
+  usuario: { readonly id: string; readonly rol: string },
+  pedido: unknown,
+  opciones: readonly OpcionSelector[],
+): SemanaElegida {
+  const propia: SemanaElegida = { id: usuario.id, nombre: null, propia: true, enEquipo: false };
+  if (!REVISAN.has(usuario.rol) || typeof pedido !== "string" || !RE_UUID.test(pedido)) return propia;
+  const opcion = opciones.find((o) => o.id === pedido);
+  if (!opcion) return propia;
+  return { id: opcion.id, nombre: opcion.nombre, propia: false, enEquipo: !opcion.soloLectura };
+}
+
+const ddmmaaaa = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+
+/** Aviso arriba de cada sección cuando el superior edita la semana de alguien de su equipo (decisión P1). */
+export function textoEstasEditando(
+  seccion: "proyeccion" | "plan",
+  nombre: string,
+  semana: { readonly lunes: string; readonly viernes: string },
+): string {
+  const del = `para la semana del ${ddmmaaaa(semana.lunes)} al ${ddmmaaaa(semana.viernes)}`;
+  return seccion === "proyeccion"
+    ? `Estás editando la proyección de ${nombre} ${del}. Solo ${nombre} la envía el viernes.`
+    : `Estás editando el plan de ${nombre} ${del}. Solo ${nombre} lo envía el viernes.`;
+}
+
+/** Un cambio del rastro: quién (null si fue el administrador) y cuándo (timestamptz). */
+export interface Cambio {
+  readonly por: string | null;
+  readonly en: string;
+}
+
+/** El cambio más reciente (por instante, no por texto); null si no hay. */
+export function ultimoCambio(cambios: readonly Cambio[]): Cambio | null {
+  let ultimo: Cambio | null = null;
+  for (const c of cambios) if (ultimo === null || Date.parse(c.en) > Date.parse(ultimo.en)) ultimo = c;
+  return ultimo;
+}
+
+const formatoCambio = new Intl.DateTimeFormat("es-MX", {
+  timeZone: "America/Mexico_City",
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+/**
+ * «Último cambio: …» de una versión. El nombre solo si quien mira lo puede leer
+ * (RLS de usuarios); si no, «otra persona de la cadena de mando» (decisión P2:
+ * el ejecutivo no ve la fila de su gerente o director).
+ */
+export function textoUltimoCambio(cambio: Cambio, yoId: string, nombres: ReadonlyMap<string, string>): string {
+  const p = Object.fromEntries(formatoCambio.formatToParts(new Date(cambio.en)).map((x) => [x.type, x.value]));
+  const cuando = `el ${p.day}/${p.month}/${p.year} a las ${p.hour}:${p.minute}`;
+  if (cambio.por === null) return `Último cambio: ${cuando}.`;
+  const quien = cambio.por === yoId ? "tú" : (nombres.get(cambio.por) ?? "otra persona de la cadena de mando");
+  return `Último cambio: ${quien}, ${cuando}.`;
+}

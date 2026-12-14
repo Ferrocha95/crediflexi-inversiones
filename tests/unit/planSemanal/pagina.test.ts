@@ -33,7 +33,7 @@ describe("página /plan-semanal", () => {
     expect(pagina).toMatch(/Meta mensual de captación/);
   });
 
-  it("solo el dueño edita: la tabla se pinta editable únicamente para su propia proyección", () => {
+  it("la tabla se pinta editable solo para el dueño o su superior, en un borrador", () => {
     expect(pagina).toMatch(/editable=\{[^}]*\}/);
     expect(pagina).toMatch(/<TablaProyeccionGuardada\b/);
   });
@@ -76,7 +76,7 @@ describe("TablaProyeccionGuardada", () => {
     expect(h).toMatch(/aria-label="Editar la fila de Prospecto Sintético a"/);
   });
 
-  it("sin editar (gerente o director): no hay botones", () => {
+  it("sin editar (fuera del equipo o versión enviada): no hay botones", () => {
     const h = html(filas, false);
     expect(h).not.toMatch(/<button/);
   });

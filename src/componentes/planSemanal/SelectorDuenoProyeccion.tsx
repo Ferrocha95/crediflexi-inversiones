@@ -1,15 +1,20 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import type { OpcionSelector } from "../../aplicacion/planSemanal/equipo";
 import { Campo } from "../ui/Campo";
 import { Selector } from "../ui/Selector";
 
-/** Gerente o director: elige de quién ver la proyección (solo las que RLS le deja ver). */
+/**
+ * Gerente o director: elige de quién ver la semana. Las opciones salen de
+ * opcionesSelector: todo el equipo editable (tenga o no versión) y, marcado
+ * «(solo lectura)», quien solo se puede ver (rebanada 4, tramo 3).
+ */
 export function SelectorDuenoProyeccion({
-  duenos,
+  opciones,
   actual,
 }: {
-  readonly duenos: readonly { readonly id: string; readonly nombre: string }[];
+  readonly opciones: readonly OpcionSelector[];
   readonly actual: string;
 }) {
   const router = useRouter();
@@ -23,9 +28,9 @@ export function SelectorDuenoProyeccion({
         }
       >
         <option value="">Mi proyección</option>
-        {duenos.map((d) => (
-          <option key={d.id} value={d.id}>
-            {d.nombre}
+        {opciones.map((o) => (
+          <option key={o.id} value={o.id}>
+            {o.soloLectura ? `${o.nombre} (solo lectura)` : o.nombre}
           </option>
         ))}
       </Selector>

@@ -39,11 +39,15 @@ describe("página /plan-semanal: sección del plan", () => {
     expect(pagina).not.toMatch(/plan\.horas\b/);
   });
 
-  it("solo el dueño de un borrador ve la rejilla editable y el botón de copiar; los demás, la tabla", () => {
+  it("el dueño o su superior, en un borrador, ven la rejilla editable y el botón de copiar; los demás, la tabla", () => {
     expect(pagina).toMatch(/<RejillaPlanEditable\b/);
     expect(pagina).toMatch(/<BotonCopiarSemana\b/);
     expect(pagina).toMatch(/<TablaPlanGuardado\b/);
-    expect(pagina).toMatch(/const editable = propia && \(ultima === undefined \|\| ultima\.estado === "borrador"\)/);
+    // editable sale SOLO de puedeEditarSeccion, en las dos secciones, con el estado de la última versión.
+    expect(pagina.match(/const editable = puedeEditarSeccion\(\{ propia, enEquipo, estado: ultima\?\.estado \?\? null \}\);/g) ?? []).toHaveLength(2);
+    expect(pagina).not.toMatch(/const editable = (?!puedeEditarSeccion\()/);
+    // La rejilla y el botón de copiar solo se pintan cuando editable es verdadero.
+    expect(pagina).toMatch(/\{editable \? \(\s*<>\s*<BotonCopiarSemana\b[^>]*\/>\s*<RejillaPlanEditable\b/);
   });
 
   it("el aviso de datos de ejemplo ya no dice que el plan de lunes a viernes sale del archivo", () => {
