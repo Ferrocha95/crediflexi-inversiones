@@ -23,6 +23,9 @@ export const MENSAJES_PROYECCION = {
   revisaCampos: "Hay datos por corregir; revisa los campos marcados.",
   prospectoFalta: "Elige el inversionista de la lista de prospectos de tu pipeline.",
   prospectoNoElegible: "Ese inversionista no está entre los prospectos activos de tu pipeline; elige uno de la lista.",
+  /** Rebanada 4 (P1): cuando escribe el superior, el pipeline es el del ejecutivo. */
+  prospectoNoElegibleEquipo:
+    "Ese inversionista no está entre los prospectos activos del pipeline de este ejecutivo; elige uno de la lista.",
   fechaFalta: "Escribe la fecha de la fila.",
   fechaInvalida: "La fecha no es válida; escríbela como día, mes y año.",
   fechaFueraDeSemana: "La fecha debe caer de lunes a viernes de la semana del plan; elige un día de esa semana.",
@@ -38,6 +41,10 @@ export const MENSAJES_PROYECCION = {
   errorBase: "No se pudo guardar la proyección. Inténtalo de nuevo; si sigue pasando, avisa a Sistemas.",
   filaNoEncontrada: "No se encontró esa fila. Puede que ya se haya borrado o que no sea tuya; recarga la página.",
   parametros: "No se pudieron leer las opciones del % de cierre. Avisa a Sistemas.",
+  /** Rebanada 4: el ejecutivo elegido no está en el equipo de quien escribe (P2: también un 42501 al escribir para otro). */
+  fueraDelEquipo: "Ese ejecutivo no está en tu equipo. Elige a alguien de la lista.",
+  /** Rebanada 4: el ejecutivo y su superior crearon el borrador al mismo tiempo (índice proyeccion_versiones_un_borrador). */
+  borradorEnCurso: "Alguien más acaba de empezar esta proyección. Recarga la página para ver el borrador.",
 } as const;
 
 export type CampoProyeccion = "prospectoId" | "fecha" | "cantidad" | "cierre";
@@ -192,5 +199,6 @@ export function filasParaVersionNueva(filas: readonly FilaGuardada[]): EntradaFi
 /** Mensaje para la persona; nunca el texto de la base. */
 export function mensajeDeErrorProyeccion(error: { readonly code?: string; readonly message?: string }): string {
   if (error.code === "23514" && (error.message ?? "").startsWith("proyeccion_version_enviada")) return MENSAJES_PROYECCION.versionEnviada;
+  if (error.code === "23505" && (error.message ?? "").includes("proyeccion_versiones_un_borrador")) return MENSAJES_PROYECCION.borradorEnCurso;
   return MENSAJES_PROYECCION.errorBase;
 }

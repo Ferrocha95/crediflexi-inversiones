@@ -31,6 +31,10 @@ export const MENSAJES_PLAN = {
   bloqueNoEncontrado: "No se encontró ese bloque. Puede que ya se haya borrado o que no sea tuyo; recarga la página.",
   parametros: "No se pudieron leer las listas del plan. Avisa a Sistemas.",
   errorBase: "No se pudo guardar el plan. Inténtalo de nuevo; si sigue pasando, avisa a Sistemas.",
+  /** Rebanada 4: el ejecutivo elegido no está en el equipo de quien escribe (P2: también un 42501 al escribir para otro). */
+  fueraDelEquipo: "Ese ejecutivo no está en tu equipo. Elige a alguien de la lista.",
+  /** Rebanada 4: el ejecutivo y su superior crearon el borrador al mismo tiempo (índice plan_versiones_un_borrador). */
+  borradorEnCurso: "Alguien más acaba de empezar este plan. Recarga la página para ver el borrador.",
 } as const;
 
 export type CampoBloque = "fecha" | "hora" | "donde" | "que";
@@ -195,5 +199,6 @@ export function debeConfirmarCopia(bloquesDelBorrador: readonly unknown[]): bool
 /** Mensaje para la persona; nunca el texto de la base. */
 export function mensajeDeErrorPlan(error: { readonly code?: string; readonly message?: string }): string {
   if (error.code === "23514" && (error.message ?? "").startsWith("plan_version_enviada")) return MENSAJES_PLAN.versionEnviada;
+  if (error.code === "23505" && (error.message ?? "").includes("plan_versiones_un_borrador")) return MENSAJES_PLAN.borradorEnCurso;
   return MENSAJES_PLAN.errorBase;
 }
