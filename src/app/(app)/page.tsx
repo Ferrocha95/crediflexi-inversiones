@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { envioDeLaSemana, semanaSiguiente } from "../../aplicacion/envio/envio";
 import type { EntradaEstadoEnvio } from "../../aplicacion/envio/planYProyeccion";
 import { fechaIsoEnMexico } from "../../aplicacion/fecha";
+import { equipoVisible, puedeVerEquipoEnInicio, seccionEquipo, type SeccionEquipo as DatosSeccionEquipo } from "../../aplicacion/inicio/equipoSemana";
 import { resumenInicio, type ResumenInicio } from "../../aplicacion/inicio/resumen";
 import {
   estadoTarjetaPlan,
@@ -14,6 +15,7 @@ import {
   type EstadoTarjetaProyeccion,
 } from "../../aplicacion/inicio/tarjetasPlan";
 import { fechaDeHoy, horaEnMexico, saludoPara } from "../../componentes/inicio/saludo";
+import { SeccionEquipo } from "../../componentes/inicio/SeccionEquipo";
 import {
   TarjetaCarteraTotal,
   TarjetaDocumentosPorVencer,
@@ -27,6 +29,8 @@ import {
 } from "../../componentes/inicio/TarjetasResumen";
 import { Aviso } from "../../componentes/ui/Aviso";
 import { LineaFlecha } from "../../componentes/ui/LineaFlecha";
+import { listarEquipoVisible } from "../../servidor/inicio/equipo";
+import { leerPlanesDelEquipo, leerProyeccionesDelEquipo } from "../../servidor/inicio/semanaEquipo";
 import { leerParametrosPipeline } from "../../servidor/parametros";
 import { listarProspectos, MENSAJE_ERROR_LECTURA_PIPELINE } from "../../servidor/pipeline/consultas";
 import { leerVersionesPlan } from "../../servidor/planSemanal/plan";
@@ -89,16 +93,42 @@ async function leerTarjetasPlan(usuarioId: string, ahora: Date): Promise<{ plan:
   return { plan: estadoTarjetaPlan(plan, ahora), proyeccion: estadoTarjetaProyeccion(proyeccion, ahora) };
 }
 
+/**
+ * Vista de equipo (rebanada 6, T3; C:\dev\informes\vista_equipo_plan.md): la
+ * semana actual del equipo, en solo lectura, con la sesión del usuario. Solo
+ * GERENTE y DIRECTOR_REGIONAL; para cualquier otro rol no se lee nada. El
+ * alcance es la cadena de mando por jefe_id (equipoVisible). Las versiones se
+ * leen en bloque, una consulta para planes y otra para proyecciones (A8); si
+ * una lectura falla, solo su parte muestra el mensaje fijo de la app.
+ */
+async function leerSeccionEquipo(usuario: Awaited<ReturnType<typeof exigirUsuario>>, ahora: Date): Promise<DatosSeccionEquipo | null> {
+  if (!puedeVerEquipoEnInicio(usuario)) return null;
+  const { lunes } = semanaDeInicio(ahora);
+  let cliente: Awaited<ReturnType<typeof crearClienteServidor>>;
+  try {
+    cliente = await crearClienteServidor();
+  } catch (err) {
+    const fallo: PromiseRejectedResult = { status: "rejected", reason: err };
+    return seccionEquipo({ yoId: usuario.id, rol: usuario.rol, personas: fallo, plan: fallo, proyeccion: fallo, ahora });
+  }
+  const [personas] = await Promise.allSettled([listarEquipoVisible(cliente, usuario)]);
+  const ids = personas.status === "fulfilled" ? equipoVisible(usuario.id, personas.value).map((p) => p.id) : [];
+  const [plan, proyeccion] = await Promise.allSettled([leerPlanesDelEquipo(cliente, ids, lunes), leerProyeccionesDelEquipo(cliente, ids, lunes)]);
+  return seccionEquipo({ yoId: usuario.id, rol: usuario.rol, personas, plan, proyeccion, ahora });
+}
+
 export default async function Home() {
   // Cada página revisa al usuario: el layout no se vuelve a ejecutar al navegar.
   const usuario = await exigirUsuario();
   // El saludo y la fecha dependen de la hora: sin esto se fijarían al compilar.
   await connection();
   const ahora = new Date();
-  // El Externo no ve plan ni proyección (P7): no se lee su semana.
-  const [lectura, tarjetasPlan] = await Promise.all([
+  // El Externo no ve plan ni proyección (P7): no se lee su semana. El
+  // Ejecutivo y el Externo no ven el equipo: leerSeccionEquipo no lee nada.
+  const [lectura, tarjetasPlan, equipo] = await Promise.all([
     leerResumen(usuario.id, ahora),
     puedeVerPlanEnInicio(usuario) ? leerTarjetasPlan(usuario.id, ahora) : Promise.resolve(null),
+    leerSeccionEquipo(usuario, ahora),
   ]);
   const resumen = "resumen" in lectura ? lectura.resumen : null;
 
@@ -157,6 +187,8 @@ export default async function Home() {
           <TarjetaDocumentosPorVencer />
         </div>
       </section>
+
+      {equipo && <SeccionEquipo datos={equipo} />}
     </div>
   );
 }
