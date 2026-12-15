@@ -21,6 +21,7 @@ import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFile
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { exigirBaseSeparada, FILTRO_DOCKER_BASE_SEPARADA } from "./barrera-base-separada.mjs";
 
 const RAIZ = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const LOG = resolve(RAIZ, "..", "informes", "mutacion-log.md");
@@ -1016,6 +1017,12 @@ async function verificarLocal() {
       abortar(`${clave} apunta a "${host}", no a la base local. No se aplica ninguna mutación.`);
     }
   }
+  // Solo la base separada (API 55421, base 55422), nunca la compartida.
+  try {
+    exigirBaseSeparada(json);
+  } catch (e) {
+    abortar(e.message);
+  }
 }
 
 // Ejecuta SQL en la base local desde un archivo y devuelve las filas.
@@ -1093,7 +1100,7 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 // pruebas arrancan antes, fallarían por eso y no por la mutación.
 async function esperarContenedoresSanos() {
   for (let intento = 0; intento < 60; intento++) {
-    const { salida } = await correr('docker ps --filter "name=_crediflexi" --format "{{.Status}}"');
+    const { salida } = await correr(`docker ps --filter "${FILTRO_DOCKER_BASE_SEPARADA}" --format "{{.Status}}"`);
     if (salida.trim() !== "" && !/starting|unhealthy|Restarting/i.test(salida)) return;
     await dormir(2000);
   }

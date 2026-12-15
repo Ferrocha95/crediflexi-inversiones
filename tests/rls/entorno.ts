@@ -64,8 +64,30 @@ export function leerEntornoLocal(): EntornoLocal {
   }
 
   exigirUrlLocal(url);
+  exigirPuertoDeCorrida(url, process.env.E2E_PUERTO_API);
 
   return { url, llavePublicable, llaveSecreta };
+}
+
+/**
+ * Barrera 3 (rebanada 6, T4-0): si la corrida define el puerto esperado
+ * (E2E_PUERTO_API), la API de Supabase debe estar en ese puerto. Sin la
+ * variable no hace nada, igual que la barrera de la e2e (tests/e2e/usuarios.ts).
+ */
+export function exigirPuertoDeCorrida(url: string, puertoEsperado: string | undefined): void {
+  if (!puertoEsperado) return;
+  let puerto: string;
+  try {
+    puerto = new URL(url).port;
+  } catch {
+    puerto = "";
+  }
+  if (puerto !== puertoEsperado) {
+    throw new Error(
+      `La base de Supabase de esta corrida no está en el puerto ${puertoEsperado}: no se corren las pruebas de RLS. ` +
+        "Revisa en qué carpeta corres las pruebas.",
+    );
+  }
 }
 
 export function exigirUrlLocal(url: string): void {
