@@ -111,6 +111,25 @@ const RAMA_DIRECTOR_O_GERENTE = `exists (
       select 1 from privado.usuario_actual() yo where yo.rol in ('DIRECTOR_REGIONAL', 'GERENTE')
     )`;
 
+// Vista de equipo (rebanada 6, T4; C:\dev\informes\vista_equipo_plan.md §4.3):
+// la lectura de plan_versiones y proyeccion_versiones tal como está en las
+// migraciones 20261210140000 y 20261210120000 (dueño, gerente por la cadena,
+// director de la organización), con la rama del gerente alterable. Las
+// mutaciones M-1 a M-4 deben hacer caer S1, S2, S4 y S5.
+const PLAN_LEER = "plan_versiones: leer según rol y cadena de mando";
+const PROYECCION_LEER = "proyeccion_versiones: leer según rol y cadena de mando";
+const politicaVersiones = (tabla, nombre, { gerente = RAMA_GERENTE, director = RAMA_DIRECTOR } = {}) =>
+  `alter policy "${nombre}" on public.${tabla} using (${[RAMA_DUENO, gerente, director].join(" or ")});`;
+const politicaDeVersiones = (tabla, nombre) =>
+  `from pg_policies where schemaname = 'public' and tablename = '${tabla}' and policyname = '${nombre}'`;
+// M-1 y M-2 abren al EXTERNO la rama del DIRECTOR: subordinados() solo baja por
+// jefe_id y un externo no tiene subordinados, así que abrir la del gerente no
+// le daría nada que leer (§14, P2).
+const RAMA_DIRECTOR_CON_EXTERNO = `(
+      exists (select 1 from privado.usuario_actual() yo where yo.rol in ('DIRECTOR_REGIONAL', 'EXTERNO'))
+      and ejecutivo_id in (select privado.usuarios_de_mi_organizacion())
+    )`;
+
 const MUTACIONES = [
   {
     id: "1",
@@ -626,15 +645,67 @@ $$;`,
             $cuerpo$;`,
     comprobar: `select position('yo.sistemas' in ${definicion("public.sucursales_para_alta()")}) = 0 as ok`,
   },
+  {
+    id: "M1",
+    detectan: ["vista de equipo: quién más ve el plan (rebanada 6) S1:", "vista de equipo: quién más ve el plan (rebanada 6) S2:"],
+    nombre: "M-1. plan_versiones: la rama del director también abre la lectura al EXTERNO de la organización",
+    sql: politicaVersiones("plan_versiones", PLAN_LEER, { director: RAMA_DIRECTOR_CON_EXTERNO }),
+    comprobar: `select position('EXTERNO' in qual) > 0 as ok ${politicaDeVersiones("plan_versiones", PLAN_LEER)}`,
+  },
+  {
+    id: "M2",
+    detectan: ["vista de equipo: quién más ve la proyección (rebanada 6) S1:", "vista de equipo: quién más ve la proyección (rebanada 6) S2:"],
+    nombre: "M-2. proyeccion_versiones: la rama del director también abre la lectura al EXTERNO de la organización",
+    sql: politicaVersiones("proyeccion_versiones", PROYECCION_LEER, { director: RAMA_DIRECTOR_CON_EXTERNO }),
+    comprobar: `select position('EXTERNO' in qual) > 0 as ok ${politicaDeVersiones("proyeccion_versiones", PROYECCION_LEER)}`,
+  },
+  {
+    id: "M3",
+    detectan: ["vista de equipo: quién más ve el plan (rebanada 6) S4:"],
+    // Como la mutación 2: subordinados() vuelve a exigir usuario_actual(), así
+    // que quitar el filtro solo en la rama del gerente no cambiaría nada (§14, P3).
+    nombre: "M-3. privado.usuario_actual() sin 'and u.activo' (el gerente inactivo vuelve a ver a su equipo)",
+    sql: `
+create or replace function privado.usuario_actual()
+returns setof public.usuarios
+language sql stable security definer set search_path = '' rows 1
+as $$
+  select u.* from public.usuarios u where u.auth_id = (select auth.uid());
+$$;`,
+    comprobar: `select position('u.activo' in ${definicion("privado.usuario_actual()")}) = 0 as ok`,
+  },
+  {
+    id: "M4",
+    detectan: ["vista de equipo: quién más ve el plan (rebanada 6) S5:"],
+    nombre: "M-4. plan_versiones: la rama del gerente usa «los usuarios de mi sucursal» en vez de la cadena de mando",
+    sql: politicaVersiones("plan_versiones", PLAN_LEER, {
+      gerente: `ejecutivo_id in (
+      select u.id from public.usuarios u join privado.usuario_actual() yo on u.sucursal_id = yo.sucursal_id where yo.rol = 'GERENTE'
+    )`,
+    }),
+    comprobar: `select position('subordinados' in qual) = 0 as ok ${politicaDeVersiones("plan_versiones", PLAN_LEER)}`,
+  },
 ];
 
-// Estado normal esperado después de db:reset.
+// Tablas de plan y proyección (rebanadas 1 a 4), para las cuentas de políticas.
+const TABLAS_SEMANA = "'plan_versiones', 'plan_bloques', 'proyeccion_versiones', 'proyeccion_filas'";
+
+// Estado normal esperado después de db:reset. Al día con las 20 migraciones de
+// la rama hasta 20261211120000 (rebanada 6, T4, P1 del §14 del plan).
 const COMPROBACIONES_FINALES = [
   {
-    nombre: "1 política de lectura en cada tabla de organización y 3 en prospectos, biblioteca y biblioteca_carpetas (leer, crear, editar o archivar)",
-    sql: `select count(*) = 12
-                 and count(*) filter (where tablename not in ('prospectos', 'biblioteca', 'biblioteca_carpetas') and cmd = 'SELECT') = 3
-                 and count(distinct tablename) filter (where tablename not in ('prospectos', 'biblioteca', 'biblioteca_carpetas')) = 3
+    nombre: "24 políticas permisivas en public: 1 de lectura en cada tabla de organización; 3 en prospectos, biblioteca y biblioteca_carpetas (leer, crear, editar o archivar); 2 en plan_versiones y proyeccion_versiones (leer y crear) y 4 en plan_bloques y proyeccion_filas (leer, crear, editar y borrar)",
+    sql: `select count(*) = 24
+                 and count(*) filter (where tablename not in ('prospectos', 'biblioteca', 'biblioteca_carpetas', ${TABLAS_SEMANA}) and cmd = 'SELECT') = 3
+                 and count(distinct tablename) filter (where tablename not in ('prospectos', 'biblioteca', 'biblioteca_carpetas', ${TABLAS_SEMANA})) = 3
+                 and array_agg(cmd::text order by cmd::text) filter (where tablename = 'plan_versiones')
+                     = array['INSERT', 'SELECT']
+                 and array_agg(cmd::text order by cmd::text) filter (where tablename = 'plan_bloques')
+                     = array['DELETE', 'INSERT', 'SELECT', 'UPDATE']
+                 and array_agg(cmd::text order by cmd::text) filter (where tablename = 'proyeccion_versiones')
+                     = array['INSERT', 'SELECT']
+                 and array_agg(cmd::text order by cmd::text) filter (where tablename = 'proyeccion_filas')
+                     = array['DELETE', 'INSERT', 'SELECT', 'UPDATE']
                  and array_agg(cmd::text order by cmd::text) filter (where tablename = 'prospectos')
                      = array['INSERT', 'SELECT', 'UPDATE']
                  and array_agg(cmd::text order by cmd::text) filter (where tablename = 'biblioteca')
@@ -736,14 +807,14 @@ const COMPROBACIONES_FINALES = [
                       from pg_policies where schemaname = 'storage' and tablename = 'objects') as ok`,
   },
   {
-    nombre: "12 políticas restrictivas de aal2, una por tabla con RLS en public (11) y en storage.objects, iguales a las de mfa_aal2",
-    sql: `select count(*) = 12
-                 and count(distinct schemaname || '.' || tablename) = 12
+    nombre: "16 políticas restrictivas de aal2, una por tabla con RLS en public (15) y en storage.objects, iguales a las de mfa_aal2",
+    sql: `select count(*) = 16
+                 and count(distinct schemaname || '.' || tablename) = 16
                  and bool_and(roles = '{authenticated}' and cmd = 'ALL' and with_check is null
                               and (policyname = tablename || ': exigir segundo factor (aal2)'
                                    or policyname = 'almacenamiento: exigir segundo factor (aal2)'))
                  and bool_and(replace(qual, ' ', '') = $q$((SELECT(auth.jwt()->>'aal'::text))='aal2'::text)$q$)
-                 and (select count(*) = 11 from pg_class c join pg_namespace n on n.oid = c.relnamespace
+                 and (select count(*) = 15 from pg_class c join pg_namespace n on n.oid = c.relnamespace
                       where n.nspname = 'public' and c.relkind = 'r' and c.relrowsecurity) as ok
           from pg_policies where permissive = 'RESTRICTIVE'`,
   },
@@ -761,8 +832,8 @@ const COMPROBACIONES_FINALES = [
                           'public.parametros_cuentas'::regclass)`,
   },
   {
-    nombre: "escritura de cuentas: las 10 funciones de public son security definer, con search_path vacío, execute solo para authenticated, y sus reglas son las originales; authenticated sin escritura directa en usuarios",
-    sql: `select count(*) = 10
+    nombre: "escritura de cuentas y funciones de public: las 15 funciones de public que no son de trigger (las 10 de cuentas, enviar_plan, enviar_proyeccion, sucursales_para_alta, puede_cancelar_invitacion y puede_reenviar_invitacion) son security definer, con search_path vacío, execute solo para authenticated, y las de cuentas conservan sus reglas originales; authenticated sin escritura directa en usuarios",
+    sql: `select count(*) = 15
                  and bool_and(p.prosecdef and p.proconfig = array['search_path=""']
                               and has_function_privilege('authenticated', p.oid, 'EXECUTE')
                               and not has_function_privilege('anon', p.oid, 'EXECUTE'))
@@ -779,7 +850,7 @@ const COMPROBACIONES_FINALES = [
                  and position('if autorizador <> yo.id::text then' in ${definicion("public.autorizar_alta_director(uuid, text)")}) > 0
                  and position('otro.rol = ''EXTERNO'' and p_jefe is null' in ${definicion("public.cambiar_patrocinador(uuid, uuid)")}) > 0
                  and position('u.auth_id = p_auth_id' in ${definicion("public.registrar_cuenta(uuid, text, public.rol_usuario, uuid, uuid, text, uuid)")}) > 0
-                 and position('or cuenta.invited_at is null' in ${definicion("public.registrar_cuenta(uuid, text, public.rol_usuario, uuid, uuid, text, uuid)")}) > 0
+                 and position('or invitado is null' in ${definicion("public.registrar_cuenta(uuid, text, public.rol_usuario, uuid, uuid, text, uuid)")}) > 0
                  and not exists (select 1 from information_schema.column_privileges c
                                  where c.grantee = 'authenticated' and c.table_schema = 'public' and c.table_name = 'usuarios'
                                    and c.privilege_type in ('INSERT', 'UPDATE')) as ok
@@ -805,15 +876,16 @@ const COMPROBACIONES_FINALES = [
              or (n.nspname = 'privado' and p.prorettype = 'trigger'::regtype)`,
   },
   {
-    nombre: "las veintiocho funciones de privado",
+    nombre: "las treinta y tres funciones de privado",
     sql: `select array_agg(p.proname::text order by p.proname)
                  = array['actor_actual', 'bitacora_autorizaciones_alta_director', 'bitacora_parametros_cuentas',
                          'bitacora_solicitudes_alta_director', 'bitacora_usuarios', 'cambiar_activo',
-                         'exigir_administrador', 'exigir_alcance_sucursal', 'exigir_alcance_usuario',
-                         'exigir_director_solo_sistemas', 'exigir_dominio_interno', 'exigir_sesion_aal2',
-                         'historial_usuarios', 'impedir_editar_bitacora', 'organizacion_actual_id',
+                         'es_administrador', 'exigir_administrador', 'exigir_alcance_sucursal', 'exigir_alcance_usuario',
+                         'exigir_bandera_solo_sistemas', 'exigir_director_solo_sistemas', 'exigir_dominio_interno',
+                         'exigir_sesion_aal2', 'historial_usuarios', 'impedir_editar_bitacora', 'organizacion_actual_id',
                          'parametro_cuentas', 'parece_dato_sensible', 'proteger_historial',
-                         'proteger_parametros_cuentas', 'subordinados', 'sucursal_visible', 'usuario_actual',
+                         'proteger_parametros_cuentas', 'puede_editar_semana_de', 'semana_del_plan', 'subordinados',
+                         'sucursal_visible', 'tiene_autoridad_sobre_invitacion', 'usuario_actual',
                          'usuario_actual_id', 'usuarios_de_mi_organizacion', 'validar_alta',
                          'validar_autorizacion_alta_director', 'validar_cambio_de_rol', 'validar_red_externos'] as ok
           from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -936,6 +1008,33 @@ const COMPROBACIONES_FINALES = [
   },
 ];
 
+/**
+ * Clasifica una corrida de `npm run test:rls` con una mutación aplicada
+ * (rebanada 6, T4; decisión de Fernando del 15/12/2026): la mutación solo
+ * cuenta como MATADA si falla alguna de las pruebas que el plan le asigna
+ * (`detectan`, texto contenido en el nombre completo de la prueba). Las demás
+ * pruebas que fallen son fallos ajenos: se reportan aparte y no cuentan.
+ * `faltantes` son las asignadas que no fallaron.
+ *
+ * Una mutación sin `detectan` (las 1 a 56, anteriores a esta regla) conserva la
+ * regla anterior: cualquier prueba con nombre que falle cuenta como detección.
+ *
+ * Si la corrida sale con error y sin pruebas con nombre (caída de un worker),
+ * devuelve REPETIR.
+ * @param {{ conNombre: string[], otras: string[], codigo: number | null }} corrida
+ * @param {readonly string[] | undefined} detectan
+ */
+function clasificarCorrida(corrida, detectan) {
+  const { conNombre, codigo } = corrida;
+  if (conNombre.length === 0 && codigo !== 0) return { estado: "REPETIR", detectoras: [], ajenas: [], faltantes: [] };
+  const asignadas = detectan ?? [];
+  const esAsignada = (nombre) => asignadas.length === 0 || asignadas.some((a) => nombre.includes(a));
+  const detectoras = conNombre.filter(esAsignada);
+  const ajenas = conNombre.filter((n) => !esAsignada(n));
+  const faltantes = asignadas.filter((a) => !conNombre.some((n) => n.includes(a)));
+  return { estado: detectoras.length > 0 ? "MATADA" : "SOBREVIVIÓ", detectoras, ajenas, faltantes };
+}
+
 const temporal = mkdtempSync(join(tmpdir(), "mutacion-"));
 
 // Todo corre con spawn asíncrono para que el event loop quede libre y los
@@ -1056,12 +1155,16 @@ async function comprobarEstadoNormal(etapa) {
 // persiste, la mutación queda INCONCLUSA.
 const REPETICIONES_MAXIMAS = 2;
 
-async function correrPruebas() {
+async function correrPruebas(m) {
   for (let repeticiones = 0; ; repeticiones++) {
-    const { conNombre, otras, codigo } = await correrPruebasUnaVez();
-    if (conNombre.length > 0) return { estado: "MATADA", fallidas: conNombre, repeticiones };
-    if (codigo === 0) return { estado: "SOBREVIVIÓ", fallidas: [], repeticiones };
-    if (repeticiones === REPETICIONES_MAXIMAS) return { estado: "INCONCLUSA", fallidas: otras, repeticiones };
+    const corrida = await correrPruebasUnaVez();
+    const { otras, codigo } = corrida;
+    // Solo la prueba asignada por el plan cuenta como detección (clasificarCorrida).
+    const c = clasificarCorrida(corrida, m.detectan);
+    if (c.estado !== "REPETIR") {
+      return { estado: c.estado, fallidas: c.detectoras, ajenas: c.ajenas, faltantes: c.faltantes, repeticiones };
+    }
+    if (repeticiones === REPETICIONES_MAXIMAS) return { estado: "INCONCLUSA", fallidas: otras, ajenas: [], faltantes: [], repeticiones };
     console.log(
       `  npm run test:rls salió con código ${codigo} sin pruebas con nombre fallidas ` +
         `(${otras.join("; ")}); repetición ${repeticiones + 1} de ${REPETICIONES_MAXIMAS}…`,
@@ -1145,7 +1248,7 @@ console.log("Estado inicial normal; empiezan las mutaciones.");
 const resultados = [];
 for (const m of elegidas) {
   console.log(`\n▶ ${m.nombre}`);
-  const resultado = { nombre: m.nombre, estado: "ERROR", fallidas: [], repeticiones: 0 };
+  const resultado = { nombre: m.nombre, estado: "ERROR", fallidas: [], ajenas: [], faltantes: [], repeticiones: 0 };
   try {
     // La CLI no acepta varias sentencias en una consulta: van una por una.
     for (const [j, sentencia] of [m.sql].flat().entries()) await consultar(sentencia, `mutacion-${m.id}-${j + 1}`);
@@ -1153,7 +1256,7 @@ for (const m of elegidas) {
       throw new Error("la consulta de comprobación dice que la mutación no quedó aplicada");
     }
     console.log("  aplicada y comprobada; corriendo npm run test:rls…");
-    Object.assign(resultado, await correrPruebas());
+    Object.assign(resultado, await correrPruebas(m));
   } catch (e) {
     resultado.fallidas = [`(error: ${e.message})`];
   }
@@ -1163,11 +1266,20 @@ for (const m of elegidas) {
     `  ${resultado.estado} (${resultado.fallidas.length} pruebas fallaron; ${resultado.repeticiones} repeticiones)`,
   );
   for (const f of resultado.fallidas) console.log(`    - ${f}`);
+  if (resultado.faltantes.length > 0) console.log(`  asignadas que NO fallaron: ${resultado.faltantes.join("; ")}`);
+  if (resultado.ajenas.length > 0) {
+    console.log(`  fallos ajenos (no cuentan como detección): ${resultado.ajenas.length}`);
+    for (const f of resultado.ajenas) console.log(`    · ${f}`);
+  }
   anotar(
     `\n### ${m.nombre}\n\n**${resultado.estado}** — ${resultado.fallidas.length} pruebas fallaron` +
       ` (${resultado.repeticiones} repeticiones por caída de Vitest)\n\n` +
       resultado.fallidas.map((f) => `- ${f}`).join("\n") +
-      (resultado.fallidas.length > 0 ? "\n" : ""),
+      (resultado.fallidas.length > 0 ? "\n" : "") +
+      (resultado.faltantes.length > 0 ? `\nAsignadas que no fallaron: ${resultado.faltantes.join("; ")}\n` : "") +
+      (resultado.ajenas.length > 0
+        ? `\nFallos ajenos (no cuentan como detección):\n${resultado.ajenas.map((f) => `- ${f}`).join("\n")}\n`
+        : ""),
   );
   resultados.push(resultado);
 
@@ -1188,11 +1300,12 @@ try {
 const finales = await comprobarEstadoNormal("final");
 rmSync(temporal, { recursive: true, force: true });
 
-console.log("\n| Mutación | Resultado | Repeticiones | Pruebas que fallaron |");
-console.log("|---|---|---|---|");
+console.log("\n| Mutación | Resultado | Repeticiones | Pruebas que la detectaron | Fallos ajenos |");
+console.log("|---|---|---|---|---|");
 for (const r of resultados) {
   const lista = r.fallidas.length > 0 ? `${r.fallidas.length}: ${r.fallidas.join("<br>")}` : "ninguna";
-  console.log(`| ${r.nombre} | ${r.estado} | ${r.repeticiones} | ${lista} |`);
+  const ajenas = r.ajenas.length > 0 ? `${r.ajenas.length}: ${r.ajenas.join("<br>")}` : "ninguno";
+  console.log(`| ${r.nombre} | ${r.estado} | ${r.repeticiones} | ${lista} | ${ajenas} |`);
 }
 
 console.log("\n| Estado final | Resultado |");

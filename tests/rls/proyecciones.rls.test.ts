@@ -275,6 +275,52 @@ describe("quién ve la proyección", () => {
   });
 });
 
+// Vista de equipo (rebanada 6, T4; C:\dev\informes\vista_equipo_plan.md §4.2).
+// La sección de Inicio lee la proyección del equipo con la sesión: estas pruebas
+// fijan quién más la ve. Nacen en verde; la mutación M-1 a M-4
+// (scripts/mutacion.mjs) comprueba que fallan por la razón correcta.
+describe("vista de equipo: quién más ve la proyección (rebanada 6)", () => {
+  let version: string;
+  let filaId: string;
+
+  beforeEach(async () => {
+    const c = await como(ejecutivo);
+    version = await nuevaVersion(c);
+    filaId = await nuevaFila(c, version);
+  });
+
+  async function veNada(c: SupabaseClient) {
+    const versiones = await c.from("proyeccion_versiones").select("id").eq("id", version);
+    const filas = await c.from("proyeccion_filas").select("id").eq("id", filaId);
+    expect(versiones.error).toBeNull();
+    expect(versiones.data).toEqual([]);
+    expect(filas.error).toBeNull();
+    expect(filas.data).toEqual([]);
+  }
+
+  it("S1: un EXTERNO patrocinado por el ejecutivo no ve su proyección", async () => {
+    const externo = await reg.crearUsuario({ sucursalId: await sucursalDe(ejecutivo), rol: "EXTERNO", jefeId: ejecutivo.id });
+    await veNada(await como(externo));
+  });
+
+  it("S2: un EXTERNO bajo el gerente no ve la proyección de los ejecutivos de ese gerente", async () => {
+    const externo = await reg.crearUsuario({ sucursalId: await sucursalDe(gerente), rol: "EXTERNO", jefeId: gerente.id });
+    await veNada(await como(externo));
+  });
+
+  it("S5: el gerente ve la proyección de un ejecutivo suyo de otra sucursal (E6); el gerente de esa sucursal no", async () => {
+    const e6 = await reg.crearUsuario({ sucursalId: await sucursalDe(otroGerente), jefeId: gerente.id });
+    const versionE6 = await nuevaVersion(await como(e6));
+
+    const g1 = await (await como(gerente)).from("proyeccion_versiones").select("id").eq("id", versionE6);
+    expect(g1.data?.map((x) => x.id)).toEqual([versionE6]);
+
+    const g2 = await (await como(otroGerente)).from("proyeccion_versiones").select("id").eq("id", versionE6);
+    expect(g2.error).toBeNull();
+    expect(g2.data).toEqual([]);
+  });
+});
+
 describe("el gerente y el director editan la proyección de su equipo (rebanada 4)", () => {
   let version: string;
   let filaId: string;

@@ -308,6 +308,64 @@ describe("quién ve el plan", () => {
   });
 });
 
+// Vista de equipo (rebanada 6, T4; C:\dev\informes\vista_equipo_plan.md §4.2).
+// La sección de Inicio lee el plan del equipo con la sesión: estas pruebas fijan
+// quién más lo ve. Nacen en verde; la mutación M-1 a M-4 (scripts/mutacion.mjs)
+// comprueba que fallan por la razón correcta.
+describe("vista de equipo: quién más ve el plan (rebanada 6)", () => {
+  let version: string;
+  let bloqueId: string;
+
+  beforeEach(async () => {
+    const c = await como(ejecutivo);
+    version = await nuevaVersion(c);
+    bloqueId = await nuevoBloque(c, version);
+  });
+
+  async function veNada(c: SupabaseClient, versionId: string, bloque: string) {
+    const versiones = await c.from("plan_versiones").select("id").eq("id", versionId);
+    const bloques = await c.from("plan_bloques").select("id").eq("id", bloque);
+    expect(versiones.error).toBeNull();
+    expect(versiones.data).toEqual([]);
+    expect(bloques.error).toBeNull();
+    expect(bloques.data).toEqual([]);
+  }
+
+  it("S1: un EXTERNO patrocinado por el ejecutivo no ve su plan", async () => {
+    const externo = await reg.crearUsuario({ sucursalId: await sucursalDe(ejecutivo), rol: "EXTERNO", jefeId: ejecutivo.id });
+    await veNada(await como(externo), version, bloqueId);
+  });
+
+  it("S2: un EXTERNO bajo el gerente no ve el plan de los ejecutivos de ese gerente", async () => {
+    const externo = await reg.crearUsuario({ sucursalId: await sucursalDe(gerente), rol: "EXTERNO", jefeId: gerente.id });
+    await veNada(await como(externo), version, bloqueId);
+  });
+
+  it("S4: un gerente inactivo no ve el plan de su equipo", async () => {
+    const c = await como(gerente);
+    const antes = await c.from("plan_versiones").select("id").eq("id", version);
+    expect(antes.data?.map((x) => x.id)).toEqual([version]);
+    const baja = await admin.from("usuarios").update({ activo: false }).eq("id", gerente.id);
+    expect(baja.error).toBeNull();
+    await veNada(c, version, bloqueId);
+  });
+
+  it("S5: el gerente ve el plan de un ejecutivo suyo de otra sucursal (E6); el gerente de esa sucursal no", async () => {
+    const e6 = await reg.crearUsuario({ sucursalId: await sucursalDe(otroGerente), jefeId: gerente.id });
+    const c6 = await como(e6);
+    const versionE6 = await nuevaVersion(c6);
+    const bloqueE6 = await nuevoBloque(c6, versionE6);
+
+    const g1 = await como(gerente);
+    const versiones = await g1.from("plan_versiones").select("id").eq("id", versionE6);
+    const bloques = await g1.from("plan_bloques").select("id").eq("id", bloqueE6);
+    expect(versiones.data?.map((x) => x.id)).toEqual([versionE6]);
+    expect(bloques.data?.map((x) => x.id)).toEqual([bloqueE6]);
+
+    await veNada(await como(otroGerente), versionE6, bloqueE6);
+  });
+});
+
 describe("el gerente y el director editan el plan de su equipo (rebanada 4)", () => {
   let version: string;
   let bloqueId: string;

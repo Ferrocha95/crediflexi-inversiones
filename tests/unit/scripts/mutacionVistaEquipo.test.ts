@@ -1,0 +1,139 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+/*
+ * Rebanada 6, T4 (C:\dev\informes\vista_equipo_plan.md §14, P1 a P4): forma de
+ * las mutaciones M-1 a M-4 y del estado normal en scripts/mutacion.mjs.
+ *
+ * mutacion.mjs ejecuta todo al cargarse (aplica, prueba y reinicia la base), así
+ * que aquí NO se importa: se copia solo su parte de declaraciones (todo lo que
+ * va antes de `const temporal = mkdtempSync`) a un archivo temporal, que
+ * exporta MUTACIONES y COMPROBACIONES_FINALES. No se toca ninguna base.
+ *
+ * Por qué cada forma hace caer su prueba RLS:
+ * - M-1 y M-2 abren al EXTERNO la rama del DIRECTOR (usuarios_de_mi_organizacion):
+ *   un externo de la misma organización lee las versiones del ejecutivo que lo
+ *   patrocina (S1) y las de los ejecutivos de su gerente (S2). Abrir la rama del
+ *   gerente no sirve: subordinados() solo baja por jefe_id y un externo no tiene
+ *   subordinados.
+ * - M-3 quita `and u.activo` de privado.usuario_actual(): el gerente inactivo
+ *   vuelve a tener fila y lee a su equipo (S4). Quitarlo solo en la rama del
+ *   gerente no sirve: subordinados() vuelve a exigir usuario_actual().
+ * - M-4 cambia la cadena por la sucursal: G1 deja de ver a E6 (S5).
+ */
+
+type Mutacion = { id: string; nombre: string; sql: string | string[]; comprobar: string };
+type Comprobacion = { nombre: string; sql: string };
+
+const RAIZ = resolve(__dirname, "../../..");
+let temporal: string;
+let MUTACIONES: Mutacion[];
+let COMPROBACIONES_FINALES: Comprobacion[];
+
+beforeAll(async () => {
+  const texto = readFileSync(join(RAIZ, "scripts", "mutacion.mjs"), "utf8").replace(/\r\n/g, "\n");
+  const fin = texto.indexOf("\nconst temporal = mkdtempSync");
+  expect(fin, "mutacion.mjs tiene la línea `const temporal = mkdtempSync`").toBeGreaterThan(0);
+  const barrera = pathToFileURL(join(RAIZ, "scripts", "barrera-base-separada.mjs")).href;
+  const declaraciones =
+    texto.slice(0, fin).replace('from "./barrera-base-separada.mjs"', `from ${JSON.stringify(barrera)}`) +
+    "\nexport { MUTACIONES, COMPROBACIONES_FINALES };\n";
+  temporal = mkdtempSync(join(tmpdir(), "mutacion-decl-"));
+  const archivo = join(temporal, "declaraciones.mjs");
+  writeFileSync(archivo, declaraciones, "utf8");
+  ({ MUTACIONES, COMPROBACIONES_FINALES } = await import(/* @vite-ignore */ pathToFileURL(archivo).href));
+});
+
+afterAll(() => {
+  if (temporal) rmSync(temporal, { recursive: true, force: true });
+});
+
+const mutacion = (id: string): Mutacion => {
+  const m = MUTACIONES.find((x) => x.id === id);
+  expect(m, `existe la mutación ${id}`).toBeDefined();
+  return m!;
+};
+const sqlDe = (m: Mutacion) => [m.sql].flat().join("\n");
+const sinEspacios = (s: string) => s.replace(/\s+/g, " ");
+
+describe("M-1 y M-2: el EXTERNO entra por la rama del director (P2)", () => {
+  it.each([
+    ["M1", "plan_versiones"],
+    ["M2", "proyeccion_versiones"],
+  ])("%s altera la lectura de %s: dueño y gerente intactos, director abierto al EXTERNO", (id, tabla) => {
+    const sql = sinEspacios(sqlDe(mutacion(id)));
+    expect(sql).toContain(`alter policy "${tabla}: leer según rol y cadena de mando" on public.${tabla}`);
+    expect(sql).toContain("ejecutivo_id = (select privado.usuario_actual_id())");
+    expect(sql).toContain("select privado.subordinados(yo.id) from privado.usuario_actual() yo where yo.rol = 'GERENTE'");
+    expect(sql).toContain("where yo.rol in ('DIRECTOR_REGIONAL', 'EXTERNO')");
+    expect(sql).toContain("ejecutivo_id in (select privado.usuarios_de_mi_organizacion())");
+    expect(sql).not.toContain("('GERENTE', 'EXTERNO')");
+    expect(mutacion(id).comprobar).toContain(`tablename = '${tabla}'`);
+  });
+});
+
+describe("M-3: usuario_actual() sin el filtro de activo (P3)", () => {
+  it("redefine privado.usuario_actual() sin `activo` y lo comprueba en la definición", () => {
+    const m = mutacion("M3");
+    const sql = sinEspacios(sqlDe(m));
+    expect(sql).toContain("create or replace function privado.usuario_actual()");
+    expect(sql).toContain("where u.auth_id = (select auth.uid())");
+    expect(sql).not.toContain("activo");
+    expect(sql).not.toContain("alter policy");
+    expect(m.comprobar).toContain("position('u.activo' in");
+    expect(m.comprobar).toContain("privado.usuario_actual()");
+  });
+});
+
+describe("M-4: la sucursal en lugar de la cadena de mando (P4, sin cambios)", () => {
+  it("la rama del gerente de plan_versiones usa la sucursal y no subordinados()", () => {
+    const sql = sinEspacios(sqlDe(mutacion("M4")));
+    expect(sql).toContain('alter policy "plan_versiones: leer según rol y cadena de mando" on public.plan_versiones');
+    expect(sql).toContain("u.sucursal_id = yo.sucursal_id");
+    expect(sql).not.toContain("subordinados");
+  });
+});
+
+describe("estado normal al esquema actual: 20 migraciones (P1)", () => {
+  const comprobacion = (inicio: string) => {
+    const c = COMPROBACIONES_FINALES.find((x) => x.nombre.startsWith(inicio));
+    expect(c, `existe la comprobación «${inicio}…»`).toBeDefined();
+    return sinEspacios(c!.sql);
+  };
+
+  it("24 políticas permisivas en public, con las de plan y proyección", () => {
+    const sql = comprobacion("24 políticas permisivas");
+    expect(sql).toContain("select count(*) = 24");
+    for (const [tabla, cmds] of [
+      ["plan_versiones", "array['INSERT', 'SELECT']"],
+      ["plan_bloques", "array['DELETE', 'INSERT', 'SELECT', 'UPDATE']"],
+      ["proyeccion_versiones", "array['INSERT', 'SELECT']"],
+      ["proyeccion_filas", "array['DELETE', 'INSERT', 'SELECT', 'UPDATE']"],
+    ]) {
+      expect(sql).toContain(`filter (where tablename = '${tabla}') = ${cmds}`);
+    }
+  });
+
+  it("16 políticas restrictivas de aal2: 15 tablas de public con RLS y storage.objects", () => {
+    const sql = comprobacion("16 políticas restrictivas de aal2");
+    expect(sql).toContain("select count(*) = 16 and count(distinct schemaname || '.' || tablename) = 16");
+    expect(sql).toContain("c.relrowsecurity) as ok");
+    expect(sql).toContain("select count(*) = 15 from pg_class");
+  });
+
+  it("15 funciones de public (sin las de trigger), todas security definer y sin execute para anon", () => {
+    expect(comprobacion("escritura de cuentas y funciones de public")).toContain("select count(*) = 15");
+  });
+
+  it("las 33 funciones de privado, con las de invitación, administrador y plan", () => {
+    const sql = comprobacion("las treinta y tres funciones de privado");
+    const nombres = sql.match(/'([a-z_]+)'/g) ?? [];
+    expect(nombres).toHaveLength(33);
+    for (const nueva of ["es_administrador", "exigir_bandera_solo_sistemas", "puede_editar_semana_de", "semana_del_plan", "tiene_autoridad_sobre_invitacion"]) {
+      expect(nombres).toContain(`'${nueva}'`);
+    }
+  });
+});

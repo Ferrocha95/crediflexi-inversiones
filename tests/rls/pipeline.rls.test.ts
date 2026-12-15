@@ -28,6 +28,11 @@ vi.mock("../../src/servidor/supabase/servidor", () => ({
 import { archivarProspecto, crearProspecto, editarProspecto, restaurarProspecto } from "../../src/app/(app)/pipeline/acciones";
 import { MENSAJE_SESION_EXPIRADA } from "../../src/componentes/acceso/textos";
 import { contarArchivados, ejecutivosVisibles, listarProspectos } from "../../src/servidor/pipeline/consultas";
+import semillaJson from "../../seed/parametros_iniciales.json";
+import { fechaDeTextoIso, fechaIsoEnMexico } from "../../src/aplicacion/fecha";
+import { avisosProspecto } from "../../src/aplicacion/pipeline/avisos";
+import { cargarParametrosPipeline } from "../../src/aplicacion/pipeline/parametros";
+import { sumarDias } from "../../src/aplicacion/pipeline/semana";
 import { Registro, comoAdmin, type UsuarioCreado } from "./admin";
 import { iniciarSesionConFactor } from "./clientes";
 
@@ -45,12 +50,16 @@ async function como(u: UsuarioCreado): Promise<SupabaseClient> {
   return c;
 }
 
+// Seguimiento a 10 días de hoy (en la Ciudad de México), para que la prueba no
+// dependa del día en que corre (rebanada 6, T4; antes era fijo, 15/10/2026).
+const SEGUIMIENTO_ISO = sumarDias(fechaIsoEnMexico(new Date()), -10);
+
 const datos = (cambios: Record<string, string> = {}) => ({
   nombre: "Prospecto Sintético Pipeline",
   contacto: "55 1234 5678",
   comentarios: "Llamar el 15/10",
   estatus: "INTERESADO",
-  seguimiento: "15/10/2026",
+  seguimiento: fechaDeTextoIso(SEGUIMIENTO_ISO),
   ...cambios,
 });
 
@@ -83,6 +92,29 @@ afterEach(async () => {
   await reg.limpiar();
 });
 
+// La fecha de seguimiento de datos() no debe disparar el aviso de antigüedad
+// (src/aplicacion/pipeline/avisos.ts): «crear avisa…» espera solo el aviso del
+// teléfono. Con una fecha fija, la prueba empezó a fallar el 15/12/2026, cuando
+// el 15/10/2026 quedó a 61 días (rebanada 6, T4; §14 del plan).
+describe("pipeline: los datos de prueba no disparan avisos de fecha", () => {
+  const parametros = cargarParametrosPipeline(semillaJson, "seed/parametros_iniciales.json");
+  const dias = parametros.ok ? parametros.valor.diasAvisoSeguimiento : Number.NaN;
+  const hoy = fechaIsoEnMexico(new Date());
+  const isoDe = (texto: string) => texto.split("/").reverse().join("-");
+  const avisosDeFecha = (seguimiento: string) =>
+    avisosProspecto({ seguimiento, contacto: "5512345678" }, { hoy, diasAvisoSeguimiento: dias, activos: [] });
+
+  it("una fecha de hace 61 días sí dispara el aviso de antigüedad (control)", () => {
+    expect(parametros.ok).toBe(true);
+    const hace61 = sumarDias(hoy, -61);
+    expect(avisosDeFecha(hace61).some((a) => a.includes(`es de hace más de ${dias} días`) || a.includes("es de otro año"))).toBe(true);
+  });
+
+  it("la fecha de seguimiento de datos() no dispara ningún aviso", () => {
+    expect(avisosDeFecha(isoDe(datos().seguimiento))).toEqual([]);
+  });
+});
+
 describe("pipeline: acciones contra Supabase local", () => {
   it("crear guarda a nombre de quien inicia sesión, con los datos normalizados", async () => {
     const id = await crearComo(ejecutivo);
@@ -92,7 +124,7 @@ describe("pipeline: acciones contra Supabase local", () => {
       contacto: "5512345678",
       comentarios: "Llamar el 15/10",
       estatus: "INTERESADO",
-      seguimiento: "2026-10-15",
+      seguimiento: SEGUIMIENTO_ISO,
       archivado_en: null,
     });
   });
@@ -208,7 +240,7 @@ describe("pipeline: consultas con la sesión del usuario", () => {
       nombre: "Prospecto Sintético Ejecutivo",
       contacto: "5500000101",
       estatus: "INTERESADO",
-      seguimiento: "2026-10-15",
+      seguimiento: SEGUIMIENTO_ISO,
       archivadoEn: null,
     });
     expect((await ejecutivosVisibles(clienteEjecutivo)).map((e) => e.id)).toEqual([ejecutivo.id]);
