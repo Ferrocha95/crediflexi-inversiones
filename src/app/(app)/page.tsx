@@ -5,6 +5,14 @@ import { envioDeLaSemana, semanaSiguiente } from "../../aplicacion/envio/envio";
 import type { EntradaEstadoEnvio } from "../../aplicacion/envio/planYProyeccion";
 import { fechaIsoEnMexico } from "../../aplicacion/fecha";
 import { resumenInicio, type ResumenInicio } from "../../aplicacion/inicio/resumen";
+import {
+  estadoTarjetaPlan,
+  estadoTarjetaProyeccion,
+  puedeVerPlanEnInicio,
+  semanaDeInicio,
+  type EstadoTarjetaPlan,
+  type EstadoTarjetaProyeccion,
+} from "../../aplicacion/inicio/tarjetasPlan";
 import { fechaDeHoy, horaEnMexico, saludoPara } from "../../componentes/inicio/saludo";
 import {
   TarjetaCarteraTotal,
@@ -30,9 +38,10 @@ const ACCESO =
   "flex min-h-24 items-center gap-4 rounded-2xl p-5 text-left";
 
 /**
- * Inicio. Tres tarjetas tienen datos reales (Sprint 2b, etapa E): pipeline por
- * estatus, seguimientos de hoy y envío del viernes, leídos con la sesión del
- * usuario (RLS) y armados por resumenInicio. Las otras seis siguen en
+ * Inicio. Cinco tarjetas tienen datos reales, leídos con la sesión del usuario
+ * (RLS): pipeline por estatus, seguimientos de hoy y envío del viernes (Sprint
+ * 2b, etapa E, armados por resumenInicio), y plan de hoy y proyección de la
+ * semana (rebanada 5, armados por tarjetasPlan). Las otras cuatro siguen en
  * "Próximamente" y NO reciben datos. Los datos de ejemplo viven solo en /diseno.
  */
 
@@ -62,13 +71,35 @@ async function leerResumen(usuarioId: string, ahora: Date): Promise<{ resumen: R
     return { error: MENSAJE_ERROR_LECTURA_PIPELINE };
   }
 }
+/**
+ * Plan de hoy y proyección de la SEMANA ACTUAL (rebanada 5; no la semana del
+ * envío del viernes), con la sesión del usuario. Cada lectura por separado: si
+ * una falla, solo su tarjeta muestra el error, con el mensaje fijo de la app.
+ */
+async function leerTarjetasPlan(usuarioId: string, ahora: Date): Promise<{ plan: EstadoTarjetaPlan; proyeccion: EstadoTarjetaProyeccion }> {
+  const { lunes } = semanaDeInicio(ahora);
+  let cliente: Awaited<ReturnType<typeof crearClienteServidor>>;
+  try {
+    cliente = await crearClienteServidor();
+  } catch (err) {
+    const fallo: PromiseRejectedResult = { status: "rejected", reason: err };
+    return { plan: estadoTarjetaPlan(fallo, ahora), proyeccion: estadoTarjetaProyeccion(fallo, ahora) };
+  }
+  const [plan, proyeccion] = await Promise.allSettled([leerVersionesPlan(cliente, usuarioId, lunes), leerVersiones(cliente, usuarioId, lunes)]);
+  return { plan: estadoTarjetaPlan(plan, ahora), proyeccion: estadoTarjetaProyeccion(proyeccion, ahora) };
+}
+
 export default async function Home() {
   // Cada página revisa al usuario: el layout no se vuelve a ejecutar al navegar.
   const usuario = await exigirUsuario();
   // El saludo y la fecha dependen de la hora: sin esto se fijarían al compilar.
   await connection();
   const ahora = new Date();
-  const lectura = await leerResumen(usuario.id, ahora);
+  // El Externo no ve plan ni proyección (P7): no se lee su semana.
+  const [lectura, tarjetasPlan] = await Promise.all([
+    leerResumen(usuario.id, ahora),
+    puedeVerPlanEnInicio(usuario) ? leerTarjetasPlan(usuario.id, ahora) : Promise.resolve(null),
+  ]);
   const resumen = "resumen" in lectura ? lectura.resumen : null;
 
   return (
@@ -118,8 +149,8 @@ export default async function Home() {
           <TarjetaMeta />
           <TarjetaPipelineEstatus datos={resumen === null ? undefined : { conteos: resumen.conteos }} />
           <TarjetaSeguimientos datos={resumen?.seguimientos} />
-          <TarjetaProyeccionSemana />
-          <TarjetaPlanHoy />
+          {tarjetasPlan && <TarjetaProyeccionSemana datos={tarjetasPlan.proyeccion} />}
+          {tarjetasPlan && <TarjetaPlanHoy datos={tarjetasPlan.plan} />}
           <TarjetaEnvioViernes datos={resumen?.envio} />
           <TarjetaCarteraTotal />
           <TarjetaVencimientos />

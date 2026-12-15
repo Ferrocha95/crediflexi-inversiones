@@ -282,12 +282,12 @@ test("máximo 4 capas con desenfoque por pantalla", async ({ page }) => {
 });
 
 test.describe("inicio", () => {
-  test("seis tarjetas en Próximamente, tres con datos reales, sin cifras de dinero, y los accesos a cotizador y nuevo prospecto funcionan", async ({ page }) => {
+  test("cuatro tarjetas en Próximamente, cinco con datos reales, sin cifras de dinero, y los accesos a cotizador y nuevo prospecto funcionan", async ({ page }) => {
     await page.goto("/");
     const resumen = page.getByRole("region", { name: "Resumen" });
     const tarjetas = resumen.getByRole("region");
     await expect(tarjetas).toHaveCount(9);
-    const reales = ["Pipeline por estatus", "Seguimientos de hoy", "Envío del viernes"];
+    const reales = ["Pipeline por estatus", "Seguimientos de hoy", "Envío del viernes", "Proyección de la semana", "Plan de hoy"];
     for (const t of await tarjetas.all()) {
       const titulo = (await t.getByRole("heading").textContent()) ?? "";
       // "Seguimientos de hoy" lleva el conteo en el título: "Seguimientos de hoy (0)".
