@@ -23,7 +23,7 @@ interface VersionConEstado {
 }
 
 /** La enviada de número mayor, sin importar el orden en que lleguen; null si no hay. */
-function ultimaEnviada<V extends VersionConEstado>(versiones: readonly V[]): V | null {
+export function ultimaEnviada<V extends VersionConEstado>(versiones: readonly V[]): V | null {
   let elegida: V | null = null;
   for (const v of versiones) {
     if (v.estado === "enviada" && (elegida === null || v.numero > elegida.numero)) elegida = v;

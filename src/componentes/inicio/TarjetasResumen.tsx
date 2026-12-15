@@ -3,7 +3,8 @@ import Link from "next/link";
 import { Esqueleto } from "../ui/Esqueleto";
 import { ESTATUS_PIPELINE, FONDO_ESTATUS, InsigniaEstatus, type EstatusPipeline } from "../ui/InsigniaEstatus";
 import { NumeroAnimado } from "../ui/NumeroAnimado";
-import type { Lugar } from "../vistas/CuadriculaSemanal";
+import type { EstadoTarjetaPlan, EstadoTarjetaProyeccion } from "../../aplicacion/inicio/tarjetasPlan";
+import { Aviso } from "../ui/Aviso";
 import { InsigniaVigencia, type Vigencia } from "../vistas/TarjetaDocumento";
 import { AnilloAvance, AnilloVacio } from "./AnilloAvance";
 import { TarjetaResumen } from "./TarjetaResumen";
@@ -161,7 +162,10 @@ export interface DatosProyeccionSemana {
   readonly semana: string;
 }
 
-export function TarjetaProyeccionSemana({ datos }: { readonly datos?: DatosProyeccionSemana }) {
+/** Datos de ejemplo (/diseno) o el estado que arma estadoTarjetaProyeccion (rebanada 5). */
+export type EntradaProyeccionSemana = DatosProyeccionSemana | EstadoTarjetaProyeccion;
+
+export function TarjetaProyeccionSemana({ datos }: { readonly datos?: EntradaProyeccionSemana }) {
   return (
     <TarjetaResumen
       titulo="Proyección de la semana"
@@ -175,24 +179,59 @@ export function TarjetaProyeccionSemana({ datos }: { readonly datos?: DatosProye
         </div>
       }
     >
-      {datos !== undefined && (
+      {datos !== undefined && <ContenidoProyeccion datos={datos} />}
+    </TarjetaResumen>
+  );
+}
+
+function ContenidoProyeccion({ datos }: { readonly datos: EntradaProyeccionSemana }) {
+  if ("estado" in datos) {
+    if (datos.estado === "error") {
+      return (
+        <Aviso role="alert" tono="error" titulo="No se pudo leer la proyección de la semana">
+          {datos.mensaje}
+        </Aviso>
+      );
+    }
+    if (datos.estado === "sin_datos") {
+      return (
         <div className="flex flex-col gap-1">
           <p className="text-sm font-semibold text-hielo-tenue">{datos.semana}</p>
-          <p className="text-3xl font-extrabold text-verde"><NumeroAnimado valor={datos.total} /></p>
-          <p className="text-sm text-hielo">{datos.detalle}</p>
+          <p className="text-hielo">Sin datos: no hay una proyección enviada para esta semana.</p>
         </div>
+      );
+    }
+  }
+  return (
+    <div className="flex flex-col gap-1">
+      <p className="text-sm font-semibold text-hielo-tenue">{datos.semana}</p>
+      <p className="text-3xl font-extrabold text-verde"><NumeroAnimado valor={datos.total} /></p>
+      <p className="text-sm text-hielo">{datos.detalle}</p>
+      {"desglose" in datos && (
+        <ul className="mt-2 flex flex-col gap-1 text-sm">
+          {datos.desglose.map((l, i) => (
+            <li key={i} className="flex justify-between gap-3">
+              <span className="min-w-0">{l.inversionista}</span>
+              <span className="font-semibold">{l.cantidad}</span>
+            </li>
+          ))}
+        </ul>
       )}
-    </TarjetaResumen>
+    </div>
   );
 }
 
 // Plan de hoy ----------------------------------------------------------------
 
 export interface DatosPlanHoy {
-  readonly bloques: readonly { readonly hora: string; readonly donde: Lugar; readonly que: string }[];
+  /** «¿Dónde?» y «Qué» como los guarda la base (rebanada 5, P5), o los de /diseno. */
+  readonly bloques: readonly { readonly hora: string; readonly donde: string; readonly que: string }[];
 }
 
-export function TarjetaPlanHoy({ datos }: { readonly datos?: DatosPlanHoy }) {
+/** Datos de ejemplo (/diseno) o el estado que arma estadoTarjetaPlan (rebanada 5). */
+export type EntradaPlanHoy = DatosPlanHoy | EstadoTarjetaPlan;
+
+export function TarjetaPlanHoy({ datos }: { readonly datos?: EntradaPlanHoy }) {
   return (
     <TarjetaResumen
       titulo="Plan de hoy"
@@ -201,21 +240,35 @@ export function TarjetaPlanHoy({ datos }: { readonly datos?: DatosPlanHoy }) {
       proximamente={datos === undefined}
       esqueleto={<Lineas n={4} />}
     >
-      {datos !== undefined &&
-        (datos.bloques.length === 0 ? (
-          <p className="text-hielo">No hay actividades planeadas para hoy.</p>
-        ) : (
-          <ol className="flex flex-col gap-2">
-            {datos.bloques.map((b) => (
-              <li key={b.hora} className="grid grid-cols-[3.5rem_5.5rem_1fr] items-center gap-3">
-                <span className="font-bold text-hielo">{b.hora}</span>
-                <span className="justify-self-start rounded-md bg-hielo/15 px-2 py-0.5 text-sm font-semibold">{b.donde}</span>
-                <span className="min-w-0">{b.que}</span>
-              </li>
-            ))}
-          </ol>
-        ))}
+      {datos !== undefined && <ContenidoPlanHoy datos={datos} />}
     </TarjetaResumen>
+  );
+}
+
+function ContenidoPlanHoy({ datos }: { readonly datos: EntradaPlanHoy }) {
+  if ("estado" in datos) {
+    if (datos.estado === "error") {
+      return (
+        <Aviso role="alert" tono="error" titulo="No se pudo leer el plan de hoy">
+          {datos.mensaje}
+        </Aviso>
+      );
+    }
+    if (datos.estado === "sin_plan_enviado") return <p className="text-hielo">No hay plan enviado para esta semana.</p>;
+    if (datos.estado === "sin_bloques_hoy") return <p className="text-hielo">No hay actividades planeadas para hoy.</p>;
+  }
+  return datos.bloques.length === 0 ? (
+    <p className="text-hielo">No hay actividades planeadas para hoy.</p>
+  ) : (
+    <ol className="flex flex-col gap-2">
+      {datos.bloques.map((b) => (
+        <li key={b.hora} className="grid grid-cols-[3.5rem_5.5rem_1fr] items-center gap-3">
+          <span className="font-bold text-hielo">{b.hora}</span>
+          <span className="justify-self-start rounded-md bg-hielo/15 px-2 py-0.5 text-sm font-semibold">{b.donde}</span>
+          <span className="min-w-0">{b.que}</span>
+        </li>
+      ))}
+    </ol>
   );
 }
 
