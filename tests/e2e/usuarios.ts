@@ -46,6 +46,9 @@ let cliente: SupabaseClient | null = null;
 function admin(): SupabaseClient {
   if (cliente === null) {
     const { url, llaveSecreta } = leerEntornoLocal();
+    // Barrera de la corrida en la base separada (rebanada 5, T3): si el guion fija
+    // E2E_PUERTO_API, la API de Supabase debe estar en ese puerto. Sin la variable no hace nada.
+    if (process.env.E2E_PUERTO_API && new URL(url).port !== process.env.E2E_PUERTO_API) throw new Error(`La base de Supabase de esta corrida no está en el puerto ${process.env.E2E_PUERTO_API}: no se preparan datos. Revisa en qué carpeta corres Playwright.`);
     cliente = createClient(url, llaveSecreta, OPCIONES_CLIENTE);
   }
   return cliente;
@@ -216,6 +219,68 @@ export async function crearProspectoE2E(datos: {
     .single();
   if (error) falla(`crear el prospecto ${datos.nombre}`, error.message);
   return data.id as string;
+}
+
+/**
+ * Plan semanal sintético de una persona para la semana que se pida (rebanada 5,
+ * T3). La base solo deja crear la semana siguiente; la llave de servicio puede
+ * preparar cualquier semana, solo para pruebas. Crea la versión en borrador, le
+ * agrega los bloques y, si se pide "enviada", la envía (como el envío real). El
+ * número de versión lo pone la base. La limpieza la hace borrarTodoE2E.
+ */
+export async function crearPlanE2E(datos: {
+  ejecutivoId: string;
+  lunes: string;
+  estado: "borrador" | "enviada";
+  bloques: readonly { fecha: string; hora: string; donde: string; que: string }[];
+}): Promise<string> {
+  const version = await admin()
+    .from("plan_versiones")
+    .insert({ ejecutivo_id: datos.ejecutivoId, semana: datos.lunes, estado: "borrador" })
+    .select("id")
+    .single();
+  if (version.error) falla(`crear el plan E2E de la semana ${datos.lunes}`, version.error.message);
+  const id = version.data.id as string;
+  if (datos.bloques.length > 0) {
+    const filas = datos.bloques.map((b) => ({ version_id: id, fecha: b.fecha, hora: b.hora, donde: b.donde, que: b.que }));
+    const { error } = await admin().from("plan_bloques").insert(filas);
+    if (error) falla(`agregar los bloques del plan E2E de la semana ${datos.lunes}`, error.message);
+  }
+  if (datos.estado === "enviada") {
+    const { error } = await admin().from("plan_versiones").update({ estado: "enviada", enviada_en: new Date().toISOString() }).eq("id", id);
+    if (error) falla(`enviar el plan E2E de la semana ${datos.lunes}`, error.message);
+  }
+  return id;
+}
+
+/**
+ * Proyección semanal sintética, igual que crearPlanE2E: versión en borrador, sus
+ * filas (inversionistas = prospectos del dueño, cantidad y cierre como texto
+ * decimal) y, si se pide, el envío.
+ */
+export async function crearProyeccionE2E(datos: {
+  ejecutivoId: string;
+  lunes: string;
+  estado: "borrador" | "enviada";
+  filas: readonly { prospectoId: string; fecha: string; cantidad: string; cierre: string }[];
+}): Promise<string> {
+  const version = await admin()
+    .from("proyeccion_versiones")
+    .insert({ ejecutivo_id: datos.ejecutivoId, semana: datos.lunes, estado: "borrador" })
+    .select("id")
+    .single();
+  if (version.error) falla(`crear la proyección E2E de la semana ${datos.lunes}`, version.error.message);
+  const id = version.data.id as string;
+  if (datos.filas.length > 0) {
+    const filas = datos.filas.map((f) => ({ version_id: id, prospecto_id: f.prospectoId, fecha: f.fecha, cantidad: f.cantidad, cierre: f.cierre }));
+    const { error } = await admin().from("proyeccion_filas").insert(filas);
+    if (error) falla(`agregar las filas de la proyección E2E de la semana ${datos.lunes}`, error.message);
+  }
+  if (datos.estado === "enviada") {
+    const { error } = await admin().from("proyeccion_versiones").update({ estado: "enviada", enviada_en: new Date().toISOString() }).eq("id", id);
+    if (error) falla(`enviar la proyección E2E de la semana ${datos.lunes}`, error.message);
+  }
+  return id;
 }
 
 /**
