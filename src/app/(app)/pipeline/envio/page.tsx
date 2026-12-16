@@ -1,12 +1,15 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { envioDeLaSemana, semanaSiguiente } from "../../../../aplicacion/envio/envio";
 import { estadoEnvioPlanYProyeccion, MENSAJES_ENVIO_PLAN, nombreArchivoPlanYProyeccion } from "../../../../aplicacion/envio/planYProyeccion";
 import { revisarEnvio } from "../../../../aplicacion/envio/revision";
-import { elegirEjecutivo, estadoArchivos } from "../../../../aplicacion/envio/vista";
+import { elegirEjecutivo, estadoArchivos, puedeVerEnvioViernes } from "../../../../aplicacion/envio/vista";
 import { fechaIsoEnMexico } from "../../../../aplicacion/fecha";
 import { leerFiltros, type ParametrosUrl, type ProspectoFila } from "../../../../aplicacion/pipeline/filtros";
 import { rangoSemanaEnTexto } from "../../../../aplicacion/pipeline/semana";
+import { esSuperiorEnPipeline } from "../../../../aplicacion/pipeline/superior";
+import { puedeVerPlanSemanal } from "../../../../aplicacion/planSemanal/acceso";
 import { calcularAvance } from "../../../../aplicacion/planSemanal/avance";
 import { Aviso } from "../../../../componentes/ui/Aviso";
 import { formatearPesos } from "../../../../domain/comun/formato";
@@ -55,11 +58,14 @@ const ultima = <V extends { numero: number }>(vs: readonly V[]): V | null => [..
 export default async function PaginaEnvio({ searchParams }: { searchParams: Promise<ParametrosUrl> }) {
   // Cada página revisa al usuario: el layout no se vuelve a ejecutar al navegar.
   const usuario = await exigirUsuario();
+  // Decisión 3 (15/12/2026): el externo no tiene Envío del viernes; va a Inicio.
+  if (!puedeVerEnvioViernes(usuario)) redirect("/");
   // "Hoy" y la semana dependen de la hora de la petición.
   await connection();
   const hoy = fechaIsoEnMexico(new Date());
   const pedido = leerFiltros(await searchParams).ejecutivo;
-  const superior = usuario.rol !== "EJECUTIVO";
+  // A3: solo Gerente y Director Regional eligen ejecutivo; un externo, no.
+  const superior = esSuperiorEnPipeline(usuario.rol);
 
   const parametros = await leerParametrosPipeline();
   if (!parametros.ok) return <Falla mensaje={parametros.error.mensaje} />;
@@ -82,7 +88,10 @@ export default async function PaginaEnvio({ searchParams }: { searchParams: Prom
 
   let versiones: { plan: VersionPlan[]; proyeccion: VersionProyeccion[] } | null = null;
   let ejemplo: { meta: string; captado: string } | null = null;
-  if (eleccion.ok) {
+  // Decisión 1 (15/12/2026): el externo no tiene Plan semanal ni Proyección.
+  const conPlanSemanal = puedeVerPlanSemanal(usuario);
+  const conPlan = eleccion.ok && puedeVerPlanSemanal(usuario);
+  if (conPlan) {
     try {
       const cliente = await crearClienteServidor();
       const [plan, proyeccion, leido] = await Promise.all([
@@ -111,7 +120,7 @@ export default async function PaginaEnvio({ searchParams }: { searchParams: Prom
       <EnvioViernes
         fecha={envio.fecha}
         semana={{ lunes: envio.semana.lunes, texto: rangoSemanaEnTexto(envio.semana) }}
-        archivos={estadoArchivos(envio, revision, estadoPlan)}
+        archivos={estadoArchivos(envio, revision, estadoPlan, conPlanSemanal)}
         revision={revision}
         superior={superior}
         ejecutivos={ejecutivos.map((e) => ({ id: e.id, nombre: e.nombre }))}
@@ -119,7 +128,7 @@ export default async function PaginaEnvio({ searchParams }: { searchParams: Prom
         // Sin elegir todavía no es un error: la pantalla pide elegir.
         error={!eleccion.ok && pedido !== null ? eleccion.mensaje : null}
         planProyeccion={
-          eleccion.ok && estadoPlan !== null
+          conPlanSemanal && eleccion.ok && estadoPlan !== null
             ? {
                 semana: { lunes: semanaPlan.lunes, texto: rangoSemanaEnTexto(semanaPlan) },
                 nombreArchivo: nombreArchivoPlanYProyeccion(semanaPlan),

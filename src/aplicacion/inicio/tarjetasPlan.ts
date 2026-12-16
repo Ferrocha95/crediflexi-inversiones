@@ -31,8 +31,11 @@ export const MENSAJE_ERROR_LECTURA_PLAN =
 export const MENSAJE_ERROR_LECTURA_PROYECCION =
   "No se pudo leer la proyección. Recarga la página en unos minutos; si sigue igual, avisa a Sistemas.";
 
-/** Roles que ven las tarjetas de plan y proyección. Cualquier otro valor (EXTERNO incluido) se niega. */
-const ROLES_PLAN_INICIO: readonly string[] = ["EJECUTIVO", "GERENTE", "DIRECTOR_REGIONAL"];
+/**
+ * Roles que ven las tarjetas de plan y proyección. Cualquier otro valor (EXTERNO incluido) se niega.
+ * Decisión 2 (15/12/2026): Gerente y Director Regional no tienen plan propio; ven la sección de su equipo.
+ */
+const ROLES_PLAN_INICIO: readonly string[] = ["EJECUTIVO"];
 
 /** Solo el rol decide; la bandera Sistemas no concede nada aquí. */
 export function puedeVerPlanEnInicio(usuario: { readonly rol: string; readonly sistemas?: boolean }): boolean {

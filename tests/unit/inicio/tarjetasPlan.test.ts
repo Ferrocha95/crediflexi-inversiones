@@ -62,8 +62,13 @@ const ok = <T,>(value: T): PromiseFulfilledResult<T> => ({ status: "fulfilled", 
 const falla = (reason: unknown): PromiseRejectedResult => ({ status: "rejected", reason });
 
 describe("puedeVerPlanEnInicio: lista permitida (P7, Q1)", () => {
-  it("EJECUTIVO, GERENTE y DIRECTOR_REGIONAL ven las tarjetas", () => {
-    for (const rol of ["EJECUTIVO", "GERENTE", "DIRECTOR_REGIONAL"]) expect(puedeVerPlanEnInicio({ rol }), rol).toBe(true);
+  it("EJECUTIVO ve las tarjetas", () => {
+    expect(puedeVerPlanEnInicio({ rol: "EJECUTIVO" })).toBe(true);
+  });
+
+  // Decisión 2 (15/12/2026): sin plan propio; en Inicio ven la sección de su equipo.
+  it("GERENTE y DIRECTOR_REGIONAL no ven las tarjetas personales", () => {
+    for (const rol of ["GERENTE", "DIRECTOR_REGIONAL"]) expect(puedeVerPlanEnInicio({ rol }), rol).toBe(false);
   });
 
   it("EXTERNO, el texto vacío y un rol desconocido no las ven", () => {

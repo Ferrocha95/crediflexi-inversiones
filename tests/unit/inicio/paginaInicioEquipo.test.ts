@@ -304,3 +304,66 @@ describe("Inicio, «Tu equipo esta semana»: solo lectura (U-P3, A6)", () => {
     expect(sec).not.toContain("/plan-semanal");
   });
 });
+
+describe("Inicio, decisión 2 (15/12/2026): gerente y directora sin tarjetas personales de plan y proyección", () => {
+  /** El HTML del resumen, sin la sección del equipo (que repite «Plan de hoy» por ejecutivo). */
+  function resumen(html: string): string {
+    const i = html.indexOf('id="titulo-resumen"');
+    const f = html.indexOf('aria-labelledby="titulo-equipo"');
+    return i === -1 ? "" : html.slice(i, f === -1 ? undefined : f);
+  }
+
+  it.each([
+    ["GERENTE", "g1"],
+    ["DIRECTOR_REGIONAL", "d1"],
+  ])("%s: el resumen no tiene «Plan de hoy» ni «Proyección de la semana» propios", async (rol, yo) => {
+    s.rol = rol;
+    s.yo = yo;
+    const r = resumen(await abrirInicio());
+    expect(r).not.toBe("");
+    expect(r).not.toContain(">Plan de hoy<");
+    expect(r).not.toContain(">Proyección de la semana<");
+  });
+
+  it.each([
+    ["GERENTE", "g1"],
+    ["DIRECTOR_REGIONAL", "d1"],
+  ])("%s: ve la sección del equipo con el plan y la proyección de su equipo", async (rol, yo) => {
+    s.rol = rol;
+    s.yo = yo;
+    const sec = seccion(await abrirInicio());
+    expect(sec).toContain("Tu equipo esta semana");
+    expect(sec).toContain("Ana Alfa");
+    expect(sec).toContain("LLAMADAS");
+    expect(sec).toContain("$2,500.50");
+  });
+
+  it("no regresión: el ejecutivo sigue viendo sus dos tarjetas y no la sección del equipo", async () => {
+    s.rol = "EJECUTIVO";
+    s.yo = "e1";
+    const html = await abrirInicio();
+    const r = resumen(html);
+    expect(r).toContain(">Plan de hoy<");
+    expect(r).toContain(">Proyección de la semana<");
+    expect(html).not.toContain("Tu equipo esta semana");
+  });
+});
+
+describe("Inicio, decisión 3 (15/12/2026): el externo no ve la tarjeta «Envío del viernes»", () => {
+  it("EXTERNO: sin la tarjeta", async () => {
+    s.rol = "EXTERNO";
+    s.yo = "x1";
+    expect(await abrirInicio()).not.toContain(">Envío del viernes<");
+  });
+
+  it.each([
+    ["EJECUTIVO", "e1"],
+    ["GERENTE", "g1"],
+    ["DIRECTOR_REGIONAL", "d1"],
+  ])("no regresión: %s sí la ve", async (rol, yo) => {
+    s.rol = rol;
+    s.yo = yo;
+    expect(await abrirInicio()).toContain(">Envío del viernes<");
+  });
+});
+

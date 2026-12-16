@@ -78,6 +78,20 @@ export function puedeEditarSeccion(s: SeccionEditable): boolean {
   return (s.propia || s.enEquipo) && s.estado !== "enviada";
 }
 
+/**
+ * Decisión 1 de Fernando (15/12/2026): solo el EJECUTIVO tiene plan y proyección
+ * propios, como en la base (migración 20261215130000). Al gerente y al director
+ * su semana propia les muestra AVISO_SEMANA_PROPIA, sin nada que editar.
+ */
+export function tieneSemanaPropia(rol: string): boolean {
+  return rol === "EJECUTIVO";
+}
+
+export const AVISO_SEMANA_PROPIA = {
+  titulo: "Cada ejecutivo llena su plan semanal",
+  detalle: "Elige a un ejecutivo de tu equipo en el selector «Ejecutivo» para ver o editar su plan y su proyección.",
+} as const;
+
 // ---------------------------------------------------------------------------
 // Rebanada 4, tramo 3 (pantalla; plan: C:\dev\informes\rebanada4_tramo3_plan.md;
 // decisiones P1 y P2 de Fernando del 14/12/2026): selector, semana elegida,

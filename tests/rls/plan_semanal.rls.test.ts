@@ -477,7 +477,14 @@ describe("fuera del ámbito no se edita el plan", () => {
   });
 
   it("el director no edita el plan de un gerente (solo se edita a ejecutivos)", async () => {
-    const delGerente = await nuevaVersion(await como(gerente));
+    // Decisión 2 (15/12/2026): el gerente ya no crea su plan; la versión la crea el administrador.
+    const { data: versionGerente, error: errorAdmin } = await admin
+      .from("plan_versiones")
+      .insert({ ejecutivo_id: gerente.id, semana: SEMANA, numero: 1 })
+      .select("id")
+      .single();
+    if (errorAdmin) throw new Error(`No se pudo crear la versión del gerente: ${errorAdmin.message}`);
+    const delGerente = (versionGerente as { id: string }).id;
     const c = await como(director);
     const { error } = await c.from("plan_bloques").insert(bloqueDe(delGerente));
     expect(error?.code).toBe(PERMISO_DENEGADO);
@@ -708,5 +715,96 @@ describe("una versión enviada se congela", () => {
     expect(error).toBeNull();
     const { data } = await admin.from("plan_bloques").select("id").eq("id", bloqueId);
     expect(data).toEqual([]);
+  });
+});
+
+// Decisiones de Fernando del 15/12/2026 (C:\dev\informes\login_google_plan.md §12):
+// A1, solo un EJECUTIVO envía su plan (el gerente y el director ya no envían el
+// propio); A2, un EXTERNO no crea ni envía plan. Las versiones de los envíos las
+// crea el administrador, para que cada prueba mida solo la regla de envío.
+async function versionConBloqueDe(u: UsuarioCreado): Promise<string> {
+  const { data, error } = await admin.from("plan_versiones").insert({ ejecutivo_id: u.id, semana: SEMANA, numero: 1 }).select("id").single();
+  if (error) throw new Error(`No se pudo crear la versión de prueba: ${error.message}`);
+  const id = (data as { id: string }).id;
+  const bloque = await admin.from("plan_bloques").insert(bloqueDe(id));
+  if (bloque.error) throw new Error(`No se pudo crear el bloque de prueba: ${bloque.error.message}`);
+  return id;
+}
+
+describe("solo el ejecutivo envía su plan; el externo no tiene plan (A1, A2)", () => {
+  it("un ejecutivo sigue pudiendo enviar su plan", async () => {
+    const version = await versionConBloqueDe(ejecutivo);
+    const { error } = await (await como(ejecutivo)).rpc("enviar_plan", { p_version: version });
+    expect(error).toBeNull();
+    expect((await estadoDe(version)).estado).toBe("enviada");
+  });
+
+  it.each([
+    ["un gerente", () => gerente],
+    ["un Director Regional", () => director],
+  ])("A1: %s no envía su propio plan", async (_quien, u) => {
+    const version = await versionConBloqueDe(u());
+    const { error } = await (await como(u())).rpc("enviar_plan", { p_version: version });
+    expect(error?.code).toBe(PERMISO_DENEGADO);
+    expect((await estadoDe(version)).estado).toBe("borrador");
+  });
+
+  it("A2: un externo no crea una versión de plan", async () => {
+    const externo = await reg.crearUsuario({ sucursalId: await sucursalDe(ejecutivo), rol: "EXTERNO", jefeId: ejecutivo.id });
+    const { data, error } = await (await como(externo)).from("plan_versiones").insert({ semana: SEMANA }).select("id");
+    expect(error?.code).toBe(PERMISO_DENEGADO);
+    expect(data).toBeNull();
+    const { data: quedo } = await admin.from("plan_versiones").select("id").eq("ejecutivo_id", externo.id);
+    expect(quedo).toEqual([]);
+  });
+
+  it("A2: un externo no agrega bloques a una versión a su nombre", async () => {
+    const externo = await reg.crearUsuario({ sucursalId: await sucursalDe(ejecutivo), rol: "EXTERNO", jefeId: ejecutivo.id });
+    const { data: v, error: e } = await admin.from("plan_versiones").insert({ ejecutivo_id: externo.id, semana: SEMANA, numero: 1 }).select("id").single();
+    if (e) throw new Error(e.message);
+    const version = (v as { id: string }).id;
+    const { error } = await (await como(externo)).from("plan_bloques").insert(bloqueDe(version)).select("id");
+    expect(error?.code).toBe(PERMISO_DENEGADO);
+    const { data: bloques } = await admin.from("plan_bloques").select("id").eq("version_id", version);
+    expect(bloques).toEqual([]);
+  });
+
+  it("A2: un externo no envía un plan a su nombre", async () => {
+    const externo = await reg.crearUsuario({ sucursalId: await sucursalDe(ejecutivo), rol: "EXTERNO", jefeId: ejecutivo.id });
+    const version = await versionConBloqueDe(externo);
+    const { error } = await (await como(externo)).rpc("enviar_plan", { p_version: version });
+    expect(error?.code).toBe(PERMISO_DENEGADO);
+    expect((await estadoDe(version)).estado).toBe("borrador");
+  });
+});
+
+// Decisión 2 de Fernando del 15/12/2026 (C:\dev\informes\login_google_plan.md §15):
+// el gerente y el director dejan de crear su propio plan; siguen creando y
+// editando el de su equipo, como en la rebanada 4.
+describe("solo el ejecutivo crea su propio plan; el superior sigue con el de su equipo (decisión 2)", () => {
+  it.each([
+    ["un gerente", () => gerente],
+    ["un Director Regional", () => director],
+  ])("%s no crea un plan propio", async (_quien, u) => {
+    const { data, error } = await (await como(u())).from("plan_versiones").insert({ semana: SEMANA }).select("id");
+    expect(error?.code).toBe(PERMISO_DENEGADO);
+    expect(data).toBeNull();
+    const { data: quedo } = await admin.from("plan_versiones").select("id").eq("ejecutivo_id", u().id);
+    expect(quedo).toEqual([]);
+  });
+
+  it.each([
+    ["su gerente", () => gerente],
+    ["el Director Regional de su organización", () => director],
+  ])("(no regresión) %s crea el plan de un ejecutivo de su equipo y le agrega y cambia un bloque", async (_quien, u) => {
+    const c = await como(u());
+    const { data, error } = await c.from("plan_versiones").insert({ semana: SEMANA, ejecutivo_id: ejecutivo.id }).select("id").single();
+    expect(error).toBeNull();
+    const version = (data as { id: string }).id;
+    const bloque = await nuevoBloque(c, version);
+    const cambio = await c.from("plan_bloques").update({ donde: "CAMPO" }).eq("id", bloque).select("id");
+    expect(cambio.error).toBeNull();
+    expect(cambio.data).toHaveLength(1);
+    expect(await bloqueAdmin(bloque)).toMatchObject({ donde: "CAMPO" });
   });
 });

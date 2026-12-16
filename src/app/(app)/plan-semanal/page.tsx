@@ -1,11 +1,15 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import type { ReactNode } from "react";
+import { puedeVerPlanSemanal } from "../../../aplicacion/planSemanal/acceso";
 import { calcularAvance } from "../../../aplicacion/planSemanal/avance";
 import {
+  AVISO_SEMANA_PROPIA,
   elegirSemana,
   opcionesSelector,
   puedeEditarSeccion,
+  tieneSemanaPropia,
   textoEstasEditando,
   textoUltimoCambio,
   ultimoCambio,
@@ -70,6 +74,8 @@ export default async function PaginaPlanSemanal({
   searchParams: Promise<{ ejecutivo?: string | string[] }>;
 }) {
   const usuario = await exigirUsuario();
+  // Decisión 1 (15/12/2026): el externo no tiene Plan semanal ni Proyección.
+  if (!puedeVerPlanSemanal(usuario)) redirect("/");
   await connection();
 
   const [resultado, { ejecutivo }] = await Promise.all([leerPlanSemanal(), searchParams]);
@@ -309,6 +315,18 @@ async function SeccionProyeccion({ usuario, pedido }: { readonly usuario: Usuari
 
   const { revisa, opciones, elegida, versiones, prospectos, parametros, cambio, nombres } = datos;
   const { propia, enEquipo } = elegida;
+  // Decisión 1 (15/12/2026): el gerente y el director no tienen proyección propia.
+  if (propia && !tieneSemanaPropia(usuario.rol)) {
+    return (
+      <section id="proyeccion" aria-labelledby="titulo-proyeccion" className="flex scroll-mt-6 flex-col gap-4">
+        {encabezado}
+        {revisa && <SelectorDuenoProyeccion opciones={opciones} actual="" />}
+        <Aviso tono="info" titulo={AVISO_SEMANA_PROPIA.titulo}>
+          {AVISO_SEMANA_PROPIA.detalle}
+        </Aviso>
+      </section>
+    );
+  }
   const ultima = versiones.at(-1);
   const anteriores = versiones.slice(0, -1).reverse();
   const editable = puedeEditarSeccion({ propia, enEquipo, estado: ultima?.estado ?? null });
@@ -415,6 +433,17 @@ async function SeccionPlan({ usuario, pedido }: { readonly usuario: UsuarioSesio
 
   const { lugares, tareas, horas } = parametros.valor;
   const { propia, enEquipo } = elegida;
+  // Decisión 1 (15/12/2026): el gerente y el director no tienen plan propio.
+  if (propia && !tieneSemanaPropia(usuario.rol)) {
+    return (
+      <section id="plan" aria-labelledby="titulo-plan" className="flex scroll-mt-6 flex-col gap-3">
+        {encabezado}
+        <Aviso tono="info" titulo={AVISO_SEMANA_PROPIA.titulo}>
+          {AVISO_SEMANA_PROPIA.detalle}
+        </Aviso>
+      </section>
+    );
+  }
   const ultima = versiones.at(-1);
   const anteriores = versiones.slice(0, -1).reverse();
   const editable = puedeEditarSeccion({ propia, enEquipo, estado: ultima?.estado ?? null });

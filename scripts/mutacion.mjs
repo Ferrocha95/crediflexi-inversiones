@@ -685,6 +685,64 @@ $$;`,
     }),
     comprobar: `select position('subordinados' in qual) = 0 as ok ${politicaDeVersiones("plan_versiones", PLAN_LEER)}`,
   },
+  {
+    id: "M5",
+    detectan: ["solo el ejecutivo envía su plan; el externo no tiene plan (A1, A2) A1: un gerente no envía su propio plan"],
+    // Decisión 4 de Fernando del 15/12/2026: la regla de envío de A1
+    // (20261215120000_solo_ejecutivos_envian.sql). Es enviar_plan vigente sin
+    // la revisión de rol; todo lo demás, igual.
+    nombre: "M-5. public.enviar_plan sin la revisión de rol (un gerente vuelve a enviar su propio plan)",
+    sql: `
+create or replace function public.enviar_plan(p_version uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_yo uuid := privado.usuario_actual_id();
+  v_version public.plan_versiones%rowtype;
+begin
+  if coalesce((select auth.jwt()->>'aal'), '') <> 'aal2' or v_yo is null then
+    raise exception 'Para enviar el plan hace falta una sesión con segundo factor.'
+      using errcode = 'insufficient_privilege';
+  end if;
+
+  select * into v_version
+  from public.plan_versiones
+  where id = p_version
+  for update;
+
+  -- No distingue «no existe» de «no es tuya»: no revela versiones ajenas.
+  if not found or v_version.ejecutivo_id <> v_yo then
+    raise exception 'Solo el dueño puede enviar su plan.'
+      using errcode = 'insufficient_privilege';
+  end if;
+
+  if v_version.estado <> 'borrador' then
+    raise exception 'plan_version_enviada: esta versión ya se envió y no se puede cambiar.'
+      using errcode = 'check_violation',
+            hint = 'Crea la versión siguiente de la misma semana.';
+  end if;
+
+  if v_version.semana <> privado.semana_del_plan() then
+    raise exception 'plan_semana_fuera_del_plan: solo se envía el plan de la semana del plan.'
+      using errcode = 'check_violation';
+  end if;
+
+  -- Al menos un bloque (lo pide la regla de la pregunta 4 del plan de la rebanada 3).
+  if not exists (select 1 from public.plan_bloques b where b.version_id = p_version) then
+    raise exception 'plan_sin_bloques: el plan no tiene ningún bloque; llena al menos un bloque antes de enviarlo.'
+      using errcode = 'check_violation';
+  end if;
+
+  update public.plan_versiones
+  set estado = 'enviada'
+  where id = p_version;
+end;
+$$;`,
+    comprobar: `select position('Solo un ejecutivo' in ${definicion("public.enviar_plan(uuid)")}) = 0 as ok`,
+  },
 ];
 
 // Tablas de plan y proyección (rebanadas 1 a 4), para las cuentas de políticas.

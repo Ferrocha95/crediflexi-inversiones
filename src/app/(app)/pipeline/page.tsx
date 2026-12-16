@@ -3,6 +3,8 @@ import { connection } from "next/server";
 import { fechaIsoEnMexico } from "../../../aplicacion/fecha";
 import { aplicarFiltros, contarPorEstatus, leerFiltros, type ParametrosUrl, type ProspectoFila } from "../../../aplicacion/pipeline/filtros";
 import { rangoSemanaEnTexto, semanaActual, semanaDe, semanasRecientes } from "../../../aplicacion/pipeline/semana";
+import { puedeVerEnvioViernes } from "../../../aplicacion/envio/vista";
+import { esSuperiorEnPipeline } from "../../../aplicacion/pipeline/superior";
 import { filaParaPantalla } from "../../../aplicacion/pipeline/vista";
 import { Aviso } from "../../../componentes/ui/Aviso";
 import { leerParametrosPipeline } from "../../../servidor/parametros";
@@ -32,7 +34,8 @@ export default async function PaginaPipeline({ searchParams }: { searchParams: P
   const filtros = leerFiltros(await searchParams);
   const ahora = new Date();
   const hoy = fechaIsoEnMexico(ahora);
-  const superior = usuario.rol !== "EJECUTIVO";
+  // A3: solo Gerente y Director Regional eligen ejecutivo; un externo, no.
+  const superior = esSuperiorEnPipeline(usuario.rol);
 
   let activos: ProspectoFila[];
   let archivados: ProspectoFila[] = [];
@@ -88,6 +91,7 @@ export default async function PaginaPipeline({ searchParams }: { searchParams: P
         totalArchivados={totalArchivados}
         conteo={contarPorEstatus(delEjecutivo(activos))}
         superior={superior}
+        conEnvio={puedeVerEnvioViernes(usuario)}
         ejecutivos={ejecutivos}
         semanas={opciones.map(conTexto)}
         semanaElegida={conTexto(elegida)}

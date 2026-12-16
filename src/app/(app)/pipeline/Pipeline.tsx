@@ -37,6 +37,8 @@ export interface PropsPipeline {
   readonly totalArchivados: number;
   readonly conteo: Conteo;
   readonly superior: boolean;
+  /** Decisión 3 (15/12/2026): false para el externo, que no tiene Envío del viernes. */
+  readonly conEnvio: boolean;
   readonly ejecutivos: readonly { readonly id: string; readonly nombre: string }[];
   readonly semanas: readonly { readonly lunes: string; readonly texto: string }[];
   readonly semanaElegida: { readonly lunes: string; readonly texto: string };
@@ -121,7 +123,7 @@ function CasillaVencidos({ filtros }: { readonly filtros: Filtros }) {
 const BOTON_FILA =
   "inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 font-bold text-marino hover:bg-marino/10 focus-visible:outline-marino disabled:opacity-50";
 
-export function Pipeline({ filtros, filas, totalSinFiltrar, totalArchivados, conteo, superior, ejecutivos, semanas, semanaElegida, contexto }: PropsPipeline) {
+export function Pipeline({ filtros, filas, totalSinFiltrar, totalArchivados, conteo, superior, conEnvio, ejecutivos, semanas, semanaElegida, contexto }: PropsPipeline) {
   const router = useRouter();
   const notificar = useNotificar();
   const [edicion, setEdicion] = useState<Edicion | null>(filtros.nuevo ? { id: null, valores: VALORES_NUEVO, clave: 0 } : null);
@@ -224,13 +226,15 @@ export function Pipeline({ filtros, filas, totalSinFiltrar, totalArchivados, con
           <p className="text-lg text-hielo">{superior ? TEXTOS.introSuperior : TEXTOS.introEjecutivo}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link
-            href="/pipeline/envio"
-            className="superficie inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-xl px-5 font-bold text-blanco transition-colors duration-150 hover:bg-[#164679]"
-          >
-            <Send aria-hidden="true" className="size-5" />
-            {TEXTOS.envioViernes}
-          </Link>
+          {conEnvio && (
+            <Link
+              href="/pipeline/envio"
+              className="superficie inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-xl px-5 font-bold text-blanco transition-colors duration-150 hover:bg-[#164679]"
+            >
+              <Send aria-hidden="true" className="size-5" />
+              {TEXTOS.envioViernes}
+            </Link>
+          )}
           <Boton variante="secundario" onClick={() => setImportando(true)} icono={<Upload aria-hidden="true" className="size-5" />}>
             {TEXTOS.importarExcel}
           </Boton>

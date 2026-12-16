@@ -139,7 +139,9 @@ test.describe("Inicio: plan de hoy y proyección de la semana", () => {
   });
 
   for (const rol of ["GERENTE", "DIRECTOR_REGIONAL"] as const) {
-    test(`${rol}: ve las dos tarjetas con SUS datos, nada de su equipo`, async ({ page }) => {
+    // Decisión 2 (15/12/2026): sin plan propio, sin tarjetas personales; en su
+    // lugar, la sección «Tu equipo esta semana» con los datos de su equipo.
+    test(`${rol}: sin tarjetas personales; ve el plan y la proyección de su equipo en «Tu equipo esta semana»`, async ({ page }) => {
       const jefe = await crearUsuarioE2E({ correo: correoUnico(`inicio-plan-${rol.toLowerCase()}`), nombre: `Jefatura E2E Inicio ${rol}`, rol });
       const equipo = await crearUsuarioE2E({ correo: correoUnico("inicio-plan-equipo"), nombre: "Ejecutivo E2E Inicio Equipo", rol: "EJECUTIVO", jefeId: jefe.usuarioId, sinFactor: true });
       await datosPropios(jefe.usuarioId, "PROPIO", "1200");
@@ -148,15 +150,15 @@ test.describe("Inicio: plan de hoy y proyección de la semana", () => {
       await entrar(page, jefe.correo, jefe.contrasena);
       await page.goto("/");
 
-      const plan = tarjetaPlan(page);
-      if (ES_HABIL) await expect(plan.getByRole("listitem")).toHaveText([/^\s*10:00\s*CAMPO\s*CARTA INVITACION\s*$/]);
-      else await expect(plan).toContainText("No hay actividades planeadas para hoy.");
-      await expect(plan).not.toContainText("LLAMADAS");
-      const proyeccion = tarjetaProyeccion(page);
-      await expect(proyeccion).toContainText(TEXTO_SEMANA);
-      await expect(proyeccion.getByRole("listitem")).toHaveText([/^\s*Inversionista Sintético PROPIO\s*\$1,200\.00\s*$/]);
-      await expect(proyeccion).not.toContainText("EQUIPO");
-      await expect(proyeccion).not.toContainText("$8,800");
+      const resumen = page.getByRole("region", { name: "Resumen" });
+      await expect(resumen.getByRole("region", { name: "Plan de hoy" })).toHaveCount(0);
+      await expect(resumen.getByRole("region", { name: "Proyección de la semana" })).toHaveCount(0);
+      const seccion = page.getByRole("region", { name: "Tu equipo esta semana" });
+      await expect(seccion).toContainText("Ejecutivo E2E Inicio Equipo");
+      await expect(seccion).toContainText("$8,800.00");
+      if (ES_HABIL) await expect(seccion).toContainText("LLAMADAS");
+      await expect(page.getByRole("main")).not.toContainText("Inversionista Sintético PROPIO");
+      await expect(page.getByRole("main")).not.toContainText("$1,200");
     });
   }
 
@@ -169,7 +171,9 @@ test.describe("Inicio: plan de hoy y proyección de la semana", () => {
     await page.goto("/");
 
     const resumen = page.getByRole("region", { name: "Resumen" });
-    await expect(resumen.getByRole("region")).toHaveCount(7);
+    // Decisión 3 (15/12/2026): sin la tarjeta «Envío del viernes» (antes eran 7).
+    await expect(resumen.getByRole("region")).toHaveCount(6);
+    await expect(resumen.getByRole("region", { name: "Envío del viernes" })).toHaveCount(0);
     await expect(tarjetaPlan(page)).toHaveCount(0);
     await expect(tarjetaProyeccion(page)).toHaveCount(0);
     await expect(page.getByRole("main")).not.toContainText("Inversionista Sintético EXTERNO");

@@ -1,5 +1,6 @@
 import { TIPO_XLSX } from "../../../../aplicacion/excel/archivo";
 import { estadoEnvioPlanYProyeccion, MENSAJES_ENVIO_PLAN, nombreArchivoPlanYProyeccion } from "../../../../aplicacion/envio/planYProyeccion";
+import { puedeVerPlanSemanal } from "../../../../aplicacion/planSemanal/acceso";
 import { esUuid, semanaDelPlan } from "../../../../aplicacion/planSemanal/proyeccion";
 import { MENSAJE_SESION_EXPIRADA } from "../../../../componentes/acceso/textos";
 import { exportarPlanYProyeccion } from "../../../../servidor/excel/planYProyeccion";
@@ -34,6 +35,8 @@ export async function GET(request: Request): Promise<Response> {
   if (rechazo !== null) return rechazo;
   const usuario = await usuarioActual();
   if (usuario === null) return json(401, MENSAJE_SESION_EXPIRADA);
+  // Decisión 1 (15/12/2026): el externo no tiene Plan semanal ni Proyección.
+  if (!puedeVerPlanSemanal(usuario)) return json(403, MENSAJES_ENVIO_PLAN.sinPlanSemanal);
 
   const pedido = new URL(request.url).searchParams.get("ejecutivo");
   if (usuario.rol === "EJECUTIVO" && pedido !== null && pedido !== usuario.id) return json(403, MENSAJES_ENVIO_PLAN.soloElPropio);

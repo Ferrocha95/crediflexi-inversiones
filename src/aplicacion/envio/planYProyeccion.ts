@@ -27,6 +27,8 @@ export const MENSAJES_ENVIO_PLAN = {
   proyeccionSemanaVencida: "Esta proyección era para la semana pasada y ya no se puede enviar. Captura la de la semana que sigue.",
   segundoFactor: "Para enviar hace falta entrar con tu segundo factor. Cierra sesión, vuelve a entrar con tu código y envía de nuevo.",
   soloElDueno: "Solo la persona dueña del plan y la proyección puede enviarlos.",
+  soloEjecutivo: "Solo un ejecutivo envía su plan y su proyección. Si eres gerente o director, revisa los de tu equipo: cada ejecutivo envía los suyos.",
+  sinPlanSemanal: "Tu cuenta no tiene plan semanal ni proyección. Si crees que es un error, avisa a tu gerente.",
   errorBase: "No se pudo enviar. Inténtalo de nuevo en unos minutos; si sigue pasando, avisa a Sistemas.",
   soloElPropio: "Solo puedes descargar tu propio plan y proyección.",
   eligeEjecutivo: "Elige un ejecutivo para descargar su plan y proyección: cada archivo lleva a un solo ejecutivo.",
@@ -145,6 +147,8 @@ export function mensajeDeErrorEnvio(cual: "plan" | "proyeccion", error: { readon
   if (error.code === "42501") {
     if (/segundo factor/i.test(texto)) return MENSAJES_ENVIO_PLAN.segundoFactor;
     if (/dueño/i.test(texto)) return MENSAJES_ENVIO_PLAN.soloElDueno;
+    // Migración 20261215120000_solo_ejecutivos_envian.sql (decisión 3 del 15/12/2026).
+    if (/solo un ejecutivo/i.test(texto)) return MENSAJES_ENVIO_PLAN.soloEjecutivo;
   }
   return MENSAJES_ENVIO_PLAN.errorBase;
 }

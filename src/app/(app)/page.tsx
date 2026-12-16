@@ -3,6 +3,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { envioDeLaSemana, semanaSiguiente } from "../../aplicacion/envio/envio";
 import type { EntradaEstadoEnvio } from "../../aplicacion/envio/planYProyeccion";
+import { puedeVerEnvioViernes } from "../../aplicacion/envio/vista";
 import { fechaIsoEnMexico } from "../../aplicacion/fecha";
 import { equipoVisible, puedeVerEquipoEnInicio, seccionEquipo, type SeccionEquipo as DatosSeccionEquipo } from "../../aplicacion/inicio/equipoSemana";
 import { resumenInicio, type ResumenInicio } from "../../aplicacion/inicio/resumen";
@@ -125,6 +126,8 @@ export default async function Home() {
   const ahora = new Date();
   // El Externo no ve plan ni proyección (P7): no se lee su semana. El
   // Ejecutivo y el Externo no ven el equipo: leerSeccionEquipo no lee nada.
+  // Decisión 2 (15/12/2026): Gerente y Director Regional no tienen plan propio;
+  // en lugar de las tarjetas personales ven la sección de su equipo.
   const [lectura, tarjetasPlan, equipo] = await Promise.all([
     leerResumen(usuario.id, ahora),
     puedeVerPlanEnInicio(usuario) ? leerTarjetasPlan(usuario.id, ahora) : Promise.resolve(null),
@@ -181,7 +184,8 @@ export default async function Home() {
           <TarjetaSeguimientos datos={resumen?.seguimientos} />
           {tarjetasPlan && <TarjetaProyeccionSemana datos={tarjetasPlan.proyeccion} />}
           {tarjetasPlan && <TarjetaPlanHoy datos={tarjetasPlan.plan} />}
-          <TarjetaEnvioViernes datos={resumen?.envio} />
+          {/* Decisión 3 (15/12/2026): el externo no tiene Envío del viernes. */}
+          {puedeVerEnvioViernes(usuario) && <TarjetaEnvioViernes datos={resumen?.envio} />}
           <TarjetaCarteraTotal />
           <TarjetaVencimientos />
           <TarjetaDocumentosPorVencer />

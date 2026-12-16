@@ -449,7 +449,8 @@ describe("fuera del ámbito no se edita la proyección", () => {
 
   it("el director no edita la proyección de un gerente (solo se edita a ejecutivos)", async () => {
     const prospectoDelGerente = await reg.crearProspecto({ ejecutivoId: gerente.id });
-    const delGerente = await nuevaVersion(await como(gerente));
+    // Decisión 2 (15/12/2026): el gerente ya no crea su proyección; la versión la crea el administrador.
+    const delGerente = await versionDe(gerente);
     const c = await como(director);
     const { error } = await c.from("proyeccion_filas").insert(filaDe(delGerente, { prospecto_id: prospectoDelGerente }));
     expect(error?.code).toBe(PERMISO_DENEGADO);
@@ -719,5 +720,97 @@ describe("una versión enviada no la cambia nadie más que el administrador", ()
     expect(error).toBeNull();
     const { data } = await admin.from("proyeccion_filas").select("id").eq("id", filaId);
     expect(data).toEqual([]);
+  });
+});
+
+// Decisiones de Fernando del 15/12/2026 (C:\dev\informes\login_google_plan.md §12):
+// A1, solo un EJECUTIVO envía su proyección; A2, un EXTERNO no crea ni envía
+// proyección. Las versiones de los envíos las crea el administrador, para que
+// cada prueba mida solo la regla de envío.
+async function versionDe(u: UsuarioCreado): Promise<string> {
+  const { data, error } = await admin.from("proyeccion_versiones").insert({ ejecutivo_id: u.id, semana: SEMANA, numero: 1 }).select("id").single();
+  if (error) throw new Error(`No se pudo crear la versión de prueba: ${error.message}`);
+  return (data as { id: string }).id;
+}
+
+async function estadoDeVersion(id: string): Promise<string> {
+  const { data, error } = await admin.from("proyeccion_versiones").select("estado").eq("id", id).single();
+  if (error) throw new Error(error.message);
+  return (data as { estado: string }).estado;
+}
+
+describe("solo el ejecutivo envía su proyección; el externo no tiene proyección (A1, A2)", () => {
+  it("un ejecutivo sigue pudiendo enviar su proyección", async () => {
+    const version = await versionDe(ejecutivo);
+    const { error } = await (await como(ejecutivo)).rpc("enviar_proyeccion", { p_version: version });
+    expect(error).toBeNull();
+    expect(await estadoDeVersion(version)).toBe("enviada");
+  });
+
+  it.each([
+    ["un gerente", () => gerente],
+    ["un Director Regional", () => director],
+  ])("A1: %s no envía su propia proyección", async (_quien, u) => {
+    const version = await versionDe(u());
+    const { error } = await (await como(u())).rpc("enviar_proyeccion", { p_version: version });
+    expect(error?.code).toBe(PERMISO_DENEGADO);
+    expect(await estadoDeVersion(version)).toBe("borrador");
+  });
+
+  it("A2: un externo no crea una versión de proyección", async () => {
+    const externo = await reg.crearUsuario({ sucursalId: await sucursalDe(ejecutivo), rol: "EXTERNO", jefeId: ejecutivo.id });
+    const { data, error } = await (await como(externo)).from("proyeccion_versiones").insert({ semana: SEMANA, numero: 1 }).select("id");
+    expect(error?.code).toBe(PERMISO_DENEGADO);
+    expect(data).toBeNull();
+    const { data: quedo } = await admin.from("proyeccion_versiones").select("id").eq("ejecutivo_id", externo.id);
+    expect(quedo).toEqual([]);
+  });
+
+  it("A2: un externo no agrega filas a una versión a su nombre", async () => {
+    const externo = await reg.crearUsuario({ sucursalId: await sucursalDe(ejecutivo), rol: "EXTERNO", jefeId: ejecutivo.id });
+    const suProspecto = await reg.crearProspecto({ ejecutivoId: externo.id });
+    const version = await versionDe(externo);
+    const { error } = await (await como(externo)).from("proyeccion_filas").insert(filaDe(version, { prospecto_id: suProspecto })).select("id");
+    expect(error?.code).toBe(PERMISO_DENEGADO);
+    const { data: filas } = await admin.from("proyeccion_filas").select("id").eq("version_id", version);
+    expect(filas).toEqual([]);
+  });
+
+  it("A2: un externo no envía una proyección a su nombre", async () => {
+    const externo = await reg.crearUsuario({ sucursalId: await sucursalDe(ejecutivo), rol: "EXTERNO", jefeId: ejecutivo.id });
+    const version = await versionDe(externo);
+    const { error } = await (await como(externo)).rpc("enviar_proyeccion", { p_version: version });
+    expect(error?.code).toBe(PERMISO_DENEGADO);
+    expect(await estadoDeVersion(version)).toBe("borrador");
+  });
+});
+
+// Decisión 2 de Fernando del 15/12/2026 (C:\dev\informes\login_google_plan.md §15):
+// el gerente y el director dejan de crear su propia proyección; siguen creando
+// y editando la de su equipo, como en la rebanada 4.
+describe("solo el ejecutivo crea su propia proyección; el superior sigue con la de su equipo (decisión 2)", () => {
+  it.each([
+    ["un gerente", () => gerente],
+    ["un Director Regional", () => director],
+  ])("%s no crea una proyección propia", async (_quien, u) => {
+    const { data, error } = await (await como(u())).from("proyeccion_versiones").insert({ semana: SEMANA, numero: 1 }).select("id");
+    expect(error?.code).toBe(PERMISO_DENEGADO);
+    expect(data).toBeNull();
+    const { data: quedo } = await admin.from("proyeccion_versiones").select("id").eq("ejecutivo_id", u().id);
+    expect(quedo).toEqual([]);
+  });
+
+  it.each([
+    ["su gerente", () => gerente],
+    ["el Director Regional de su organización", () => director],
+  ])("(no regresión) %s crea la proyección de un ejecutivo de su equipo y le agrega y cambia una fila", async (_quien, u) => {
+    const c = await como(u());
+    const { data, error } = await c.from("proyeccion_versiones").insert({ semana: SEMANA, numero: 1, ejecutivo_id: ejecutivo.id }).select("id").single();
+    expect(error).toBeNull();
+    const version = (data as { id: string }).id;
+    const fila = await nuevaFila(c, version);
+    const cambio = await c.from("proyeccion_filas").update({ cierre: 60 }).eq("id", fila).select("id");
+    expect(cambio.error).toBeNull();
+    expect(cambio.data).toHaveLength(1);
   });
 });

@@ -126,3 +126,22 @@ describe("mensajeDeErrorEnvio: nunca el texto de la base", () => {
     expect(MENSAJES_ENVIO_PLAN.planSemanaVencida).toMatch(/ya no se puede enviar/);
   });
 });
+
+// Decisión 3 de Fernando del 15/12/2026 (C:\dev\informes\login_google_plan.md §15):
+// si alguien que no es ejecutivo intenta enviar (la base responde 42501 «Solo un
+// ejecutivo envía…», migración 20261215120000_solo_ejecutivos_envian.sql), la
+// app muestra un mensaje claro, no el genérico.
+describe("mensajeDeErrorEnvio: enviar sin ser ejecutivo (decisión 3)", () => {
+  const CLARO = "Solo un ejecutivo envía su plan y su proyección. Si eres gerente o director, revisa los de tu equipo: cada ejecutivo envía los suyos.";
+
+  it.each([
+    ["plan", "Solo un ejecutivo envía su plan semanal."],
+    ["proyeccion", "Solo un ejecutivo envía su proyección."],
+  ] as const)("%s: el 42501 de «Solo un ejecutivo…» da el mensaje claro", (cual, texto) => {
+    expect(mensajeDeErrorEnvio(cual, { code: "42501", message: texto })).toBe(CLARO);
+  });
+
+  it("(no regresión) «Solo el dueño…» sigue dando su propio mensaje", () => {
+    expect(mensajeDeErrorEnvio("plan", { code: "42501", message: "Solo el dueño puede enviar su plan." })).toBe(MENSAJES_ENVIO_PLAN.soloElDueno);
+  });
+});

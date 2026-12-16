@@ -17,11 +17,22 @@ export interface Persona {
 
 export type Eleccion = { readonly ok: true; readonly ejecutivo: Persona } | { readonly ok: false; readonly mensaje: string };
 
+/** Decisión 3 de Fernando (15/12/2026): el EXTERNO no tiene Envío del viernes. */
+const ROLES_ENVIO_VIERNES: readonly string[] = ["EJECUTIVO", "GERENTE", "DIRECTOR_REGIONAL"];
+
+export const MENSAJE_SIN_ENVIO_VIERNES = "Tu cuenta no tiene envío del viernes. Si crees que es un error, avisa a tu gerente.";
+
+/** Quién ve el Envío del viernes: solo el rol decide (la bandera Sistemas no concede nada). */
+export function puedeVerEnvioViernes(usuario: { readonly rol: string }): boolean {
+  return ROLES_ENVIO_VIERNES.includes(usuario.rol);
+}
+
 export function elegirEjecutivo(
   usuario: Persona & { readonly rol: string },
   visibles: readonly Persona[],
   pedido: string | null,
 ): Eleccion {
+  if (!puedeVerEnvioViernes(usuario)) return { ok: false, mensaje: MENSAJE_SIN_ENVIO_VIERNES };
   if (usuario.rol === "EJECUTIVO") {
     if (pedido !== null && pedido !== usuario.id) return { ok: false, mensaje: MENSAJES_EXCEL.soloElPropio };
     return { ok: true, ejecutivo: { id: usuario.id, nombre: usuario.nombre } };
@@ -54,15 +65,18 @@ function estadoPlan(base: { clave: ClaveArchivoEnvio; nombre: string }, plan: Es
 
 /**
  * Estado de cada archivo. "Listo" = sin avisos en la revisión. Sin revisión, el pipeline queda pendiente.
- * El de plan y proyección sale del estado de sus versiones (null: todavía no se eligió ejecutivo).
+ * El de plan y proyección sale del estado de sus versiones (null: todavía no se eligió ejecutivo);
+ * con conPlanSemanal = false (quien no tiene Plan semanal) ese archivo no se incluye.
  * La pantalla muestra el estado en una insignia y `texto` debajo, como detalle (sin repetir el estado).
  */
 export function estadoArchivos(
   envio: EnvioViernes,
   revision: RevisionEnvio | null,
   plan: EstadoEnvioPlanYProyeccion | null = null,
+  conPlanSemanal = true,
 ): ArchivoConEstado[] {
-  return envio.archivos.map((a): ArchivoConEstado => {
+  const archivos = conPlanSemanal ? envio.archivos : envio.archivos.filter((a) => a.clave !== "plan_y_proyeccion");
+  return archivos.map((a): ArchivoConEstado => {
     const base = { clave: a.clave, nombre: a.nombre };
     if (a.clave === "plan_y_proyeccion") return estadoPlan(base, plan);
     if (!a.disponible) return { ...base, estado: "pendiente", texto: a.nota ?? "" };

@@ -113,13 +113,23 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("Inicio: quién recibe las tarjetas de plan y proyección (P7, Q1)", () => {
-  it.each(["EJECUTIVO", "GERENTE", "DIRECTOR_REGIONAL"])("%s recibe el estado de las dos tarjetas, con sus propios datos", async (rol) => {
+  it.each(["EJECUTIVO"])("%s recibe el estado de las dos tarjetas, con sus propios datos", async (rol) => {
     s.rol = rol;
     await abrirInicio(MIERCOLES);
     expect(s.capturas.plan?.datos).toMatchObject({ estado: "datos" });
     expect(s.capturas.proyeccion?.datos).toMatchObject({ estado: "datos" });
     expect(s.llamadasPlan.filter((l) => l.lunes === LUNES_ACTUAL).map((l) => l.ejecutivoId)).toEqual([YO]);
     expect(s.llamadasProyeccion.filter((l) => l.lunes === LUNES_ACTUAL).map((l) => l.ejecutivoId)).toEqual([YO]);
+  });
+
+  // Decisión 2 (15/12/2026): sin plan propio, sin tarjetas personales; ven la sección de su equipo.
+  it.each(["GERENTE", "DIRECTOR_REGIONAL"])("%s no recibe las tarjetas personales y no se lee su propia semana actual", async (rol) => {
+    s.rol = rol;
+    await abrirInicio(MIERCOLES);
+    expect(s.capturas.plan).toBeUndefined();
+    expect(s.capturas.proyeccion).toBeUndefined();
+    expect(s.llamadasPlan.filter((l) => l.lunes === LUNES_ACTUAL)).toEqual([]);
+    expect(s.llamadasProyeccion.filter((l) => l.lunes === LUNES_ACTUAL)).toEqual([]);
   });
 
   it("EXTERNO no recibe ninguna de las dos tarjetas y no se lee su semana actual", async () => {

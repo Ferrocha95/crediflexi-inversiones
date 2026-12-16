@@ -89,6 +89,8 @@ describe("cada mutación de la vista de equipo declara la prueba que el plan le 
     ["M2", ["vista de equipo: quién más ve la proyección (rebanada 6) S1:", "vista de equipo: quién más ve la proyección (rebanada 6) S2:"]],
     ["M3", ["vista de equipo: quién más ve el plan (rebanada 6) S4:"]],
     ["M4", ["vista de equipo: quién más ve el plan (rebanada 6) S5:"]],
+    // Decisión 4 de Fernando del 15/12/2026: M-5 quita la revisión de rol de enviar_plan.
+    ["M5", ["solo el ejecutivo envía su plan; el externo no tiene plan (A1, A2) A1: un gerente no envía su propio plan"]],
   ])("%s → %j", (id, esperadas) => {
     expect(MUTACIONES.find((m) => m.id === id)?.detectan).toEqual(esperadas);
   });
