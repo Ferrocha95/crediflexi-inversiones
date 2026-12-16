@@ -48,6 +48,7 @@ describe("cada punto de entrada bajo src/app/(app) comprueba al usuario", () => 
     ]);
     expect(acciones.map(relativo).sort()).toEqual([
       "src/app/(app)/biblioteca/acciones.ts",
+      "src/app/(app)/clientes/acciones.ts",
       "src/app/(app)/comisiones/acciones.ts",
       "src/app/(app)/comisiones/reclutamiento/acciones.ts",
       "src/app/(app)/cotizador/acciones.ts",

@@ -413,3 +413,58 @@ describe("gerente y director: no crean, no editan ni eliminan clientes", () => {
     expect(await ejecutivoActual(cliente.id)).toBe(ejecutivo.id);
   });
 });
+
+describe("alta atómica: cliente con su primera inversión (decisión de Fernando del 16/12/2026)", () => {
+  // public.crear_cliente_con_inversion corre con los permisos del usuario
+  // (security invoker) y en una sola transacción: si la inversión falla, no
+  // queda el cliente ni su historial.
+  it("R-24: si falla la inversión no queda ningún cliente ni historial; si todo es válido se guardan los tres", async () => {
+    const yo = await como(ejecutivo);
+    const fallido = nombreCliente();
+    const falla = await yo.rpc("crear_cliente_con_inversion", {
+      p_nombre: fallido,
+      p_telefono: "5500000214",
+      p_notas: "",
+      p_monto: "0",
+      p_fecha_vencimiento: VENCE,
+      p_fecha_deposito: null,
+    });
+    expect(falla.error?.code, "la inversión con monto 0 se rechaza").toBe(CHECK_VIOLADO);
+    const sinCliente = await admin.from("cartera_clientes").select("id").eq("nombre", fallido);
+    expect(sinCliente.error).toBeNull();
+    expect(sinCliente.data, "no queda el cliente").toEqual([]);
+    const sinHistorial = await admin.from("cartera_historial_ejecutivo").select("id").eq("ejecutivo_nuevo_id", ejecutivo.id);
+    expect(sinHistorial.error).toBeNull();
+    expect(sinHistorial.data, "no queda historial").toEqual([]);
+
+    const valido = nombreCliente();
+    const alta = await yo.rpc("crear_cliente_con_inversion", {
+      p_nombre: valido,
+      p_telefono: "5500000215",
+      p_notas: "",
+      p_monto: "1000.00",
+      p_fecha_vencimiento: VENCE,
+      p_fecha_deposito: null,
+    });
+    expect(alta.error).toBeNull();
+    const id = alta.data as string;
+    const cliente = await admin.from("cartera_clientes").select("ejecutivo_id, folio, nombre").eq("id", id).single();
+    expect(cliente.data).toMatchObject({ ejecutivo_id: ejecutivo.id, nombre: valido });
+    expect(String(cliente.data?.folio ?? "").trim()).not.toBe("");
+    const inversiones = await admin.from("cartera_inversiones").select("monto, fecha_vencimiento").eq("cliente_id", id);
+    expect(inversiones.data).toEqual([{ monto: 1000, fecha_vencimiento: VENCE }]);
+    const historial = await admin.from("cartera_historial_ejecutivo").select("origen, cambiado_por").eq("cliente_id", id);
+    expect(historial.data).toEqual([{ origen: "ALTA", cambiado_por: ejecutivo.id }]);
+
+    // Las mismas reglas que el insert directo: el gerente no da de alta.
+    const delGerente = await (await como(gerente)).rpc("crear_cliente_con_inversion", {
+      p_nombre: nombreCliente(),
+      p_telefono: "5500000216",
+      p_notas: "",
+      p_monto: "1000.00",
+      p_fecha_vencimiento: VENCE,
+      p_fecha_deposito: null,
+    });
+    expect(delGerente.error?.code, "el gerente no da de alta").toBe(PERMISO_DENEGADO);
+  });
+});
