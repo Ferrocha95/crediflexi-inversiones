@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import { ROLES_LECTURA_CADENA, puedeEditarCarteraDe, puedeTenerCartera } from "../../../../aplicacion/carteraPropia/acceso";
+import { puedeEditarCarteraDe, puedeTenerCartera, puedeVerClientes } from "../../../../aplicacion/carteraPropia/acceso";
 import { estaPorRenovar, vencimientosDeFicha } from "../../../../aplicacion/carteraPropia/alertas";
 import { TEXTOS_CLIENTES as T } from "../../../../aplicacion/carteraPropia/textos";
 import { diasEntre } from "../../../../aplicacion/cartera/vencimientos";
@@ -26,7 +26,7 @@ export const metadata: Metadata = {
  */
 export default async function PaginaCliente({ params }: { params: Promise<{ id: string }> }) {
   const usuario = await exigirUsuario();
-  if (!puedeTenerCartera(usuario) && !ROLES_LECTURA_CADENA.includes(usuario.rol)) redirect("/");
+  if (!puedeVerClientes(usuario)) redirect("/");
   await connection();
   const { id } = await params;
 

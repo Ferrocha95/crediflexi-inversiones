@@ -1,4 +1,5 @@
-import { CalendarDays, Calculator, HandCoins, Kanban, Library, SlidersHorizontal, Target, TrendingUp, UserCog, Wallet, type LucideIcon } from "lucide-react";
+import { CalendarDays, Calculator, HandCoins, Kanban, Library, SlidersHorizontal, Target, TrendingUp, UserCog, Users, Wallet, type LucideIcon } from "lucide-react";
+import { puedeVerClientes } from "../../aplicacion/carteraPropia/acceso";
 import { puedeVerPlanSemanal } from "../../aplicacion/planSemanal/acceso";
 import { puedeVerPlataforma } from "../../aplicacion/plataforma/acceso";
 
@@ -14,15 +15,18 @@ export interface Destino {
   readonly soloPlataforma?: boolean;
   /** true: Plan semanal y Proyección; solo lo ve quien cumple puedeVerPlanSemanal (el EXTERNO no, decisión del 15/12/2026). */
   readonly soloPlanSemanal?: boolean;
+  /** true: Clientes (cartera propia); solo lo ve quien cumple puedeVerClientes (EJECUTIVO, EXTERNO, GERENTE y DIRECTOR_REGIONAL). */
+  readonly soloClientes?: boolean;
 }
 
-/** Destinos del menú, en orden. Hoy existen el cotizador, el pipeline, las comisiones, el Plan semanal, la Cartera (datos de la plataforma, solo Director Regional y Gerente) y la Biblioteca. */
+/** Destinos del menú, en orden. Hoy existen el cotizador, el pipeline, las comisiones, el Plan semanal, Clientes (cartera propia, tramo 5), la Cartera (datos de la plataforma, solo Director Regional y Gerente) y la Biblioteca. */
 export const DESTINOS: readonly Destino[] = [
   { ruta: "/cotizador", etiqueta: "Cotizador", corta: "Cotizador", Icono: Calculator, disponible: true },
   { ruta: "/pipeline", etiqueta: "Pipeline", corta: "Pipeline", Icono: Kanban, disponible: true },
   { ruta: "/comisiones", etiqueta: "Comisiones", corta: "Comisiones", Icono: HandCoins, disponible: true },
   { ruta: "/plan-semanal", etiqueta: "Plan semanal", corta: "Plan", Icono: CalendarDays, disponible: true, soloPlanSemanal: true },
   { ruta: "/plan-semanal#proyeccion", etiqueta: "Proyección", corta: "Proyección", Icono: TrendingUp, disponible: true, soloPlanSemanal: true },
+  { ruta: "/clientes", etiqueta: "Clientes", corta: "Clientes", Icono: Users, disponible: true, soloClientes: true },
   { ruta: "/metas", etiqueta: "Metas", corta: "Metas", Icono: Target, disponible: false },
   { ruta: "/cartera", etiqueta: "Cartera", corta: "Cartera", Icono: Wallet, disponible: true, soloPlataforma: true },
   { ruta: "/biblioteca", etiqueta: "Biblioteca", corta: "Biblioteca", Icono: Library, disponible: true },
@@ -51,7 +55,8 @@ export function puedeAdministrarCuentas(usuario: { readonly rol: string; readonl
  */
 export function destinosVisibles(usuario: { readonly rol: string; readonly sistemas: boolean }): readonly Destino[] {
   const base = DESTINOS.filter(
-    (d) => (d.soloPlataforma !== true || puedeVerPlataforma(usuario)) && (d.soloPlanSemanal !== true || puedeVerPlanSemanal(usuario)),
+    (d) => (d.soloPlataforma !== true || puedeVerPlataforma(usuario)) && (d.soloPlanSemanal !== true || puedeVerPlanSemanal(usuario)) &&
+      (d.soloClientes !== true || puedeVerClientes(usuario)),
   );
   return puedeAdministrarCuentas(usuario) ? [...base, DESTINO_CUENTAS, DESTINO_PARAMETROS] : base;
 }

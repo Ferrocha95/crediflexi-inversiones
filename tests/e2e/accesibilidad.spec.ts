@@ -53,7 +53,7 @@ test.describe("2. teclado en el menú", () => {
 
     const menu = page.getByRole("navigation", { name: "Navegación principal" }).first();
     // La usuaria principal es EJECUTIVO: no ve Cartera (datos de la plataforma, solo Director Regional y Sistemas).
-    const esperados = ["Cotizador", "Pipeline", "Comisiones", "Plan semanal", "Proyección", "Metas", "Biblioteca"];
+    const esperados = ["Cotizador", "Pipeline", "Comisiones", "Plan semanal", "Proyección", "Clientes", "Metas", "Biblioteca"];
     for (const nombre of esperados) {
       await page.keyboard.press("Tab");
       const enfocado = page.locator(":focus");
@@ -66,6 +66,7 @@ test.describe("2. teclado en el menú", () => {
     await expect(menu.getByRole("link", { name: "Pipeline" })).toHaveAttribute("href", "/pipeline");
     await expect(menu.getByRole("link", { name: "Comisiones" })).toHaveAttribute("href", "/comisiones");
     await expect(menu.getByRole("link", { name: "Plan semanal" })).toHaveAttribute("href", "/plan-semanal");
+    await expect(menu.getByRole("link", { name: "Clientes" })).toHaveAttribute("href", "/clientes");
     await expect(menu.getByRole("link", { name: "Cartera" })).toHaveCount(0);
     await expect(menu.getByRole("link", { name: "Biblioteca" })).toHaveAttribute("href", "/biblioteca");
     await expect(menu.getByRole("button", { name: /Biblioteca/ })).toHaveCount(0);

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import { ROLES_LECTURA_CADENA, puedeTenerCartera, puedeVerCarteraDe } from "../../../aplicacion/carteraPropia/acceso";
+import { ROLES_LECTURA_CADENA, puedeTenerCartera, puedeVerCarteraDe, puedeVerClientes } from "../../../aplicacion/carteraPropia/acceso";
 import { alertasDeVencimiento } from "../../../aplicacion/carteraPropia/alertas";
 import { TEXTOS_CLIENTES as T } from "../../../aplicacion/carteraPropia/textos";
 import { fechaIsoEnMexico } from "../../../aplicacion/fecha";
@@ -36,7 +36,7 @@ export default async function PaginaClientes({
   const usuario = await exigirUsuario();
   const propia = puedeTenerCartera(usuario);
   const superior = ROLES_LECTURA_CADENA.includes(usuario.rol);
-  if (!propia && !superior) redirect("/");
+  if (!puedeVerClientes(usuario)) redirect("/");
   await connection();
 
   const parametros = await searchParams;
@@ -84,7 +84,7 @@ export default async function PaginaClientes({
   return (
     <div className="flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-6 sm:px-8 sm:py-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-4xl font-extrabold tracking-tight">{T.titulo}</h1>
+        <h1 className="text-4xl font-extrabold tracking-tight">{T.tituloLista}</h1>
         {propia && permitido && (
           <Link href="/clientes/nuevo" className="inline-flex min-h-11 items-center rounded-xl bg-hielo px-5 font-bold text-marino hover:bg-blanco">
             {T.nuevoCliente}

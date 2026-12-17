@@ -83,6 +83,8 @@ export function mensajeDeErrorCartera(
  */
 export const TEXTOS_CLIENTES = {
   titulo: "Clientes",
+  /** Solo el encabezado de la lista de /clientes (decisión del tramo 5). */
+  tituloLista: "Cartera propia",
   nuevoCliente: "Nuevo cliente",
   activos: "Activos",
   archivados: "Archivados",

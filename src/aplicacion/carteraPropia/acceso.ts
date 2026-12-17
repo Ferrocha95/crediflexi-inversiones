@@ -57,3 +57,13 @@ export function puedeEditarCarteraDe(usuario: Usuario, duenoId: string): boolean
 export function puedeEliminarClienteDe(usuario: Usuario, duenoId: string): boolean {
   return puedeEditarCarteraDe(usuario, duenoId);
 }
+
+/**
+ * Quién entra a /clientes y ve «Clientes» en el menú (tramo 5): los dueños de
+ * cartera (EJECUTIVO y EXTERNO) y quienes leen su cadena (GERENTE y
+ * DIRECTOR_REGIONAL). La usan el menú y las páginas /clientes y /clientes/[id].
+ * La bandera Sistemas no concede nada.
+ */
+export function puedeVerClientes(usuario: { readonly rol: string; readonly sistemas?: boolean }): boolean {
+  return puedeTenerCartera(usuario) || ROLES_LECTURA_CADENA.includes(usuario.rol);
+}

@@ -2,13 +2,14 @@ import { describe, expect, it } from "vitest";
 import { DESTINOS, destinosVisibles, esDestinoActual, puedeAdministrarCuentas } from "../../../src/componentes/estructura/navegacion";
 
 describe("destinos del menú", () => {
-  it("Cotizador, Pipeline, Comisiones, Plan semanal, Proyección, Cartera y Biblioteca están disponibles; Metas sigue en Próximamente", () => {
+  it("Cotizador, Pipeline, Comisiones, Plan semanal, Proyección, Clientes, Cartera y Biblioteca están disponibles; Metas sigue en Próximamente", () => {
     expect(DESTINOS.filter((d) => d.disponible).map((d) => d.ruta)).toEqual([
       "/cotizador",
       "/pipeline",
       "/comisiones",
       "/plan-semanal",
       "/plan-semanal#proyeccion",
+      "/clientes",
       "/cartera",
       "/biblioteca",
     ]);
