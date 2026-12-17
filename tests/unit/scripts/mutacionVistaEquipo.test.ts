@@ -97,17 +97,29 @@ describe("M-4: la sucursal en lugar de la cadena de mando (P4, sin cambios)", ()
   });
 });
 
-describe("estado normal al esquema actual: 20 migraciones (P1)", () => {
+// Rebanada 7, tramo 6 (MC-3, C:\dev\informes\cartera_propia_tramo6_plan.md,
+// «Verificación de revisión (17/12/2026)»): el esquema actual tiene 24
+// migraciones. Las de cartera propia (20261216120000) agregan 7 políticas
+// permisivas, 3 restrictivas de aal2, 3 tablas con RLS y 6 funciones de privado.
+// El conteo de funciones de public (crear_cliente_con_inversion es security
+// invoker) queda PENDIENTE de la decisión de Fernando: esa prueba no cambia.
+describe("estado normal al esquema actual: 24 migraciones (P1; rebanada 7, tramo 6)", () => {
   const comprobacion = (inicio: string) => {
     const c = COMPROBACIONES_FINALES.find((x) => x.nombre.startsWith(inicio));
     expect(c, `existe la comprobación «${inicio}…»`).toBeDefined();
     return sinEspacios(c!.sql);
   };
 
-  it("24 políticas permisivas en public, con las de plan y proyección", () => {
-    const sql = comprobacion("24 políticas permisivas");
-    expect(sql).toContain("select count(*) = 24");
+  it("31 políticas permisivas en public, con las de plan, proyección y cartera propia", () => {
+    const sql = comprobacion("31 políticas permisivas");
+    expect(sql).toContain("select count(*) = 31");
+    for (const tabla of ["cartera_clientes", "cartera_inversiones", "cartera_historial_ejecutivo"]) {
+      expect(sql, `${tabla} queda fuera del conteo de tablas de organización`).toMatch(new RegExp(`tablename not in \\([^)]*'${tabla}'`));
+    }
     for (const [tabla, cmds] of [
+      ["cartera_clientes", "array['INSERT', 'SELECT', 'UPDATE']"],
+      ["cartera_inversiones", "array['INSERT', 'SELECT', 'UPDATE']"],
+      ["cartera_historial_ejecutivo", "array['SELECT']"],
       ["plan_versiones", "array['INSERT', 'SELECT']"],
       ["plan_bloques", "array['DELETE', 'INSERT', 'SELECT', 'UPDATE']"],
       ["proyeccion_versiones", "array['INSERT', 'SELECT']"],
@@ -117,22 +129,34 @@ describe("estado normal al esquema actual: 20 migraciones (P1)", () => {
     }
   });
 
-  it("16 políticas restrictivas de aal2: 15 tablas de public con RLS y storage.objects", () => {
-    const sql = comprobacion("16 políticas restrictivas de aal2");
-    expect(sql).toContain("select count(*) = 16 and count(distinct schemaname || '.' || tablename) = 16");
+  it("19 políticas restrictivas de aal2: 18 tablas de public con RLS (3 de cartera) y storage.objects", () => {
+    const sql = comprobacion("19 políticas restrictivas de aal2");
+    expect(sql).toContain("select count(*) = 19 and count(distinct schemaname || '.' || tablename) = 19");
     expect(sql).toContain("c.relrowsecurity) as ok");
-    expect(sql).toContain("select count(*) = 15 from pg_class");
+    expect(sql).toContain("select count(*) = 18 from pg_class");
   });
 
   it("15 funciones de public (sin las de trigger), todas security definer y sin execute para anon", () => {
     expect(comprobacion("escritura de cuentas y funciones de public")).toContain("select count(*) = 15");
   });
 
-  it("las 33 funciones de privado, con las de invitación, administrador y plan", () => {
-    const sql = comprobacion("las treinta y tres funciones de privado");
+  it("las 39 funciones de privado, con las de invitación, administrador, plan y cartera propia", () => {
+    const sql = comprobacion("las treinta y nueve funciones de privado");
     const nombres = sql.match(/'([a-z_]+)'/g) ?? [];
-    expect(nombres).toHaveLength(33);
-    for (const nueva of ["es_administrador", "exigir_bandera_solo_sistemas", "puede_editar_semana_de", "semana_del_plan", "tiene_autoridad_sobre_invitacion"]) {
+    expect(nombres).toHaveLength(39);
+    for (const nueva of [
+      "es_administrador",
+      "exigir_bandera_solo_sistemas",
+      "puede_editar_semana_de",
+      "semana_del_plan",
+      "tiene_autoridad_sobre_invitacion",
+      "puede_leer_cartera_de",
+      "puede_escribir_cartera",
+      "impedir_reasignar_cliente_cartera",
+      "impedir_mover_inversion_cartera",
+      "historial_alta_cliente_cartera",
+      "impedir_editar_historial_cartera",
+    ]) {
       expect(nombres).toContain(`'${nueva}'`);
     }
   });
