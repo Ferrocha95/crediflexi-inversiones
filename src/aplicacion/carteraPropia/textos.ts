@@ -76,3 +76,60 @@ export function mensajeDeErrorCartera(
   const restriccion = Object.keys(POR_RESTRICCION).find((r) => error.message?.includes(`"${r}"`));
   return restriccion !== undefined ? POR_RESTRICCION[restriccion] : MENSAJES_ACCIONES.errorDesconocido;
 }
+
+/**
+ * Textos de las pantallas de /clientes (tramo 4). Sin comillas rectas ni
+ * apóstrofos: así salen iguales en el HTML.
+ */
+export const TEXTOS_CLIENTES = {
+  titulo: "Clientes",
+  nuevoCliente: "Nuevo cliente",
+  activos: "Activos",
+  archivados: "Archivados",
+  sinClientes: "No hay clientes en esta lista.",
+  sinPermisoEjecutivo: "No puedes ver la cartera de esa persona. Elige a alguien de tu equipo o regresa a tu lista.",
+  eligeEjecutivo: "Elige a alguien de tu equipo para ver su cartera.",
+  ejecutivo: "Ejecutivo",
+  verCartera: "Ver cartera",
+  sinEquipo: "No hay nadie con cartera en tu equipo.",
+  soloLectura: "Solo lectura: puedes ver esta cartera, pero solo su dueño la cambia.",
+  avisoDatosSensibles:
+    "Esta app no guarda datos bancarios ni de identidad. Escribe solo el nombre, el teléfono y notas generales.",
+  folio: "Folio",
+  nombre: "Nombre",
+  telefono: "Teléfono",
+  notas: "Notas",
+  inversiones: "Inversiones",
+  sinInversiones: "Este cliente no tiene inversiones vigentes.",
+  monto: "Monto (MXN)",
+  fechaVencimiento: "Fecha de vencimiento",
+  fechaDeposito: "Fecha del depósito",
+  ayudaFechaDeposito: "Déjala vacía si el depósito aún no entra.",
+  diasParaVencer: "Días para vencer",
+  grupo: "Grupo",
+  estado: "Estado",
+  captada: "Captada",
+  sinDeposito: "Sin depósito",
+  porRenovar: "Por renovar",
+  vencimientos: "Vencimientos",
+  explicacionVencimientos: "Total de cada grupo = suma de los montos de sus inversiones vigentes (MXN).",
+  sinVencimientos: "No hay inversiones vigentes.",
+  total: "Total",
+  editar: "Editar",
+  agregarInversion: "Agregar inversión",
+  archivar: "Archivar cliente",
+  confirmarArchivar: "El cliente sale de tu lista de activos y ya no se puede editar. Sus datos se conservan. ¿Seguir?",
+  archivarInversion: "Archivar inversión",
+  archivado: "Cliente archivado",
+  historial: "Historial de ejecutivo",
+  historialAlta: "Alta del cliente",
+  historialImportacion: "Importación",
+  guardar: "Guardar",
+  cancelar: "Cancelar",
+  tituloNuevo: "Nuevo cliente con su primera inversión",
+  tituloEditar: "Editar cliente",
+  tituloNuevaInversion: "Nueva inversión",
+  volver: "Volver a la ficha",
+  volverLista: "Volver a la lista",
+  clienteNoEncontrado: MENSAJES_ACCIONES.clienteNoEncontrado,
+} as const;
