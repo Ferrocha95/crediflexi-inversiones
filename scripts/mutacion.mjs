@@ -745,17 +745,206 @@ $$;`,
   },
 ];
 
+// Cartera propia (rebanada 7, tramo 6; §2.3 de C:\dev\informes\cartera_propia_tramo6_plan.md).
+// Las pruebas que detectan cada mutación están en tests/rls/cartera_propia.rls.test.ts
+// (`detectan`: describe + código R-n). C-15 a C-17 (lectura de inversiones e
+// historial y su aal2) esperan R-25 y R-26, con aprobación aparte.
+const CARTERA_DUENOS = "dueños: el ejecutivo y el externo leen y escriben solo sus clientes";
+const CARTERA_HISTORIAL = "historial: ningún cliente cambia de ejecutivo por escritura directa";
+const CARTERA_BORRAR = "nadie borra: eliminar es archivar, y solo lo hace el dueño";
+const CARTERA_DATOS = "datos del cliente: folio, teléfono y guardia de datos sensibles";
+const CARTERA_INVERSIONES = "inversiones: monto, dueño del cliente y archivo";
+const CARTERA_SESION = "sesión y estado de la cuenta";
+const CARTERA_SUPERIORES_LEEN = "gerente y director: leen los clientes de su cadena de mando (jefe_id)";
+const CARTERA_SUPERIORES_NO_ESCRIBEN = "gerente y director: no crean, no editan ni eliminan clientes";
+
+const CARTERA_LEER_FUNCION = "privado.puede_leer_cartera_de(uuid)";
+const CARTERA_ESCRIBIR_FUNCION = "privado.puede_escribir_cartera()";
+const CLIENTES_CREAR = "cartera_clientes: crear los propios";
+const CLIENTES_EDITAR = "cartera_clientes: editar los propios";
+const INVERSIONES_CREAR = "cartera_inversiones: crear en los clientes propios activos";
+const politicaDeCartera = (tabla, nombre) =>
+  `from pg_policies where schemaname = 'public' and tablename = '${tabla}' and policyname = '${nombre}'`;
+const DUENO_CARTERA = "ejecutivo_id = (select privado.usuario_actual_id())";
+/** Política de alta de inversiones con las condiciones dadas sobre el cliente. */
+const politicaInversionesCrear = (condiciones) => [
+  `drop policy "${INVERSIONES_CREAR}" on public.cartera_inversiones`,
+  `create policy "${INVERSIONES_CREAR}" on public.cartera_inversiones
+     for insert to authenticated
+     with check (
+       (select privado.puede_escribir_cartera())
+       and exists (select 1 from public.cartera_clientes c where c.id = cliente_id ${condiciones})
+     )`,
+];
+
+const MUTACIONES_CARTERA = [
+  {
+    id: "C1",
+    detectan: [`${CARTERA_DUENOS} R-3:`, `${CARTERA_SUPERIORES_LEEN} R-19:`],
+    nombre: "C-1. puede_leer_cartera_de: cualquiera lee la cartera de toda su organización (sin dueño ni cadena)",
+    sql: reemplazarEnFuncion(
+      CARTERA_LEER_FUNCION,
+      "where (yo.id = p_ejecutivo and yo.rol in ('EJECUTIVO', 'EXTERNO'))",
+      "where (p_ejecutivo in (select privado.usuarios_de_mi_organizacion()))",
+    ),
+    comprobar: `select position('usuarios_de_mi_organizacion' in ${definicion(CARTERA_LEER_FUNCION)}) > 0
+                   and position('yo.id = p_ejecutivo' in ${definicion(CARTERA_LEER_FUNCION)}) = 0 as ok`,
+  },
+  {
+    id: "C2",
+    detectan: [`${CARTERA_SUPERIORES_LEEN} R-20:`],
+    nombre: "C-2. puede_leer_cartera_de: el director lee toda su organización, no solo su cadena",
+    sql: reemplazarEnFuncion(
+      CARTERA_LEER_FUNCION,
+      "and p_ejecutivo in (select privado.subordinados(yo.id)))",
+      "and (p_ejecutivo in (select privado.subordinados(yo.id)) or (yo.rol = 'DIRECTOR_REGIONAL' and p_ejecutivo in (select privado.usuarios_de_mi_organizacion()))))",
+    ),
+    comprobar: `select position('usuarios_de_mi_organizacion' in ${definicion(CARTERA_LEER_FUNCION)}) > 0
+                   and position('yo.id = p_ejecutivo' in ${definicion(CARTERA_LEER_FUNCION)}) > 0 as ok`,
+  },
+  {
+    id: "C3",
+    detectan: [`${CARTERA_DUENOS} R-4:`],
+    nombre: "C-3. puede_leer_cartera_de: la rama de superior también se abre al EXTERNO (lee su red)",
+    sql: reemplazarEnFuncion(CARTERA_LEER_FUNCION, "or (yo.rol in ('GERENTE', 'DIRECTOR_REGIONAL')", "or (yo.rol in ('GERENTE', 'DIRECTOR_REGIONAL', 'EXTERNO')"),
+    comprobar: `select position('''DIRECTOR_REGIONAL'', ''EXTERNO''' in ${definicion(CARTERA_LEER_FUNCION)}) > 0 as ok`,
+  },
+  {
+    id: "C4",
+    detectan: [`${CARTERA_DUENOS} R-6:`],
+    nombre: "C-4. cartera_clientes: crear sin exigir que el cliente sea propio",
+    sql: [
+      `drop policy "${CLIENTES_CREAR}" on public.cartera_clientes`,
+      `create policy "${CLIENTES_CREAR}" on public.cartera_clientes
+         for insert to authenticated
+         with check ((select privado.puede_escribir_cartera()))`,
+    ],
+    comprobar: `select position('usuario_actual_id' in with_check) = 0 as ok ${politicaDeCartera("cartera_clientes", CLIENTES_CREAR)}`,
+  },
+  {
+    id: "C5",
+    detectan: [`${CARTERA_DUENOS} R-8:`, `${CARTERA_SUPERIORES_NO_ESCRIBEN} R-21:`],
+    nombre: "C-5. cartera_clientes: editar sin la condición de dueño",
+    sql: [
+      `drop policy "${CLIENTES_EDITAR}" on public.cartera_clientes`,
+      `create policy "${CLIENTES_EDITAR}" on public.cartera_clientes
+         for update to authenticated
+         using ((select privado.puede_escribir_cartera()))
+         with check ((select privado.puede_escribir_cartera()))`,
+    ],
+    comprobar: `select position('usuario_actual_id' in qual) = 0 and position('usuario_actual_id' in with_check) = 0 as ok
+                ${politicaDeCartera("cartera_clientes", CLIENTES_EDITAR)}`,
+  },
+  {
+    id: "C6",
+    detectan: [`${CARTERA_SUPERIORES_NO_ESCRIBEN} R-22:`],
+    nombre: "C-6. puede_escribir_cartera: también GERENTE y DIRECTOR_REGIONAL tienen cartera propia",
+    sql: reemplazarEnFuncion(CARTERA_ESCRIBIR_FUNCION, "where yo.rol in ('EJECUTIVO', 'EXTERNO')", "where yo.rol in ('EJECUTIVO', 'EXTERNO', 'GERENTE', 'DIRECTOR_REGIONAL')"),
+    comprobar: `select position('GERENTE' in ${definicion(CARTERA_ESCRIBIR_FUNCION)}) > 0 as ok`,
+  },
+  {
+    id: "C7",
+    detectan: [`${CARTERA_INVERSIONES} R-15:`],
+    nombre: "C-7. cartera_inversiones: crear sin exigir que el cliente esté activo",
+    sql: politicaInversionesCrear(`and c.${DUENO_CARTERA}`),
+    comprobar: `select position('archivado_en' in with_check) = 0 and position('usuario_actual_id' in with_check) > 0 as ok
+                ${politicaDeCartera("cartera_inversiones", INVERSIONES_CREAR)}`,
+  },
+  {
+    id: "C8",
+    detectan: [`${CARTERA_INVERSIONES} R-13:`],
+    nombre: "C-8. cartera_inversiones: crear sin exigir que el cliente sea propio",
+    sql: politicaInversionesCrear("and c.archivado_en is null"),
+    comprobar: `select position('usuario_actual_id' in with_check) = 0 and position('archivado_en' in with_check) > 0 as ok
+                ${politicaDeCartera("cartera_inversiones", INVERSIONES_CREAR)}`,
+  },
+  {
+    id: "C9",
+    detectan: [`${CARTERA_HISTORIAL} R-7:`],
+    nombre: "C-9. Reasignar clientes (sin trigger cartera_clientes_impedir_reasignar + grant update (ejecutivo_id))",
+    sql: [
+      `drop trigger cartera_clientes_impedir_reasignar on public.cartera_clientes`,
+      `grant update (ejecutivo_id) on public.cartera_clientes to authenticated`,
+    ],
+    comprobar: `select not exists (select 1 from pg_trigger where tgname = 'cartera_clientes_impedir_reasignar')
+                   and has_column_privilege('authenticated', 'public.cartera_clientes', 'ejecutivo_id', 'UPDATE') as ok`,
+  },
+  {
+    id: "C10",
+    detectan: [`${CARTERA_INVERSIONES} R-14:`],
+    nombre: "C-10. Mover inversiones (sin trigger cartera_inversiones_impedir_mover + grant update (cliente_id))",
+    sql: [
+      `drop trigger cartera_inversiones_impedir_mover on public.cartera_inversiones`,
+      `grant update (cliente_id) on public.cartera_inversiones to authenticated`,
+    ],
+    comprobar: `select not exists (select 1 from pg_trigger where tgname = 'cartera_inversiones_impedir_mover')
+                   and has_column_privilege('authenticated', 'public.cartera_inversiones', 'cliente_id', 'UPDATE') as ok`,
+  },
+  {
+    id: "C11",
+    detectan: [`${CARTERA_BORRAR} R-9:`],
+    nombre: "C-11. Borrar clientes e inversiones (grant delete + política for delete using (true))",
+    sql: [
+      `grant delete on public.cartera_clientes, public.cartera_inversiones to authenticated`,
+      `create policy "mutacion: borrar clientes" on public.cartera_clientes for delete to authenticated using (true)`,
+      `create policy "mutacion: borrar inversiones" on public.cartera_inversiones for delete to authenticated using (true)`,
+    ],
+    comprobar: `select has_table_privilege('authenticated', 'public.cartera_inversiones', 'DELETE')
+                   and exists (select 1 ${politicaDeCartera("cartera_inversiones", "mutacion: borrar inversiones")}) as ok`,
+  },
+  {
+    id: "C12",
+    detectan: [`${CARTERA_DATOS} R-10:`],
+    nombre: "C-12. cartera_clientes sin la restricción cartera_clientes_sin_dato_sensible",
+    sql: `alter table public.cartera_clientes drop constraint cartera_clientes_sin_dato_sensible`,
+    comprobar: `select not exists (select 1 from pg_constraint where conname = 'cartera_clientes_sin_dato_sensible') as ok`,
+  },
+  {
+    id: "C13",
+    detectan: [`${CARTERA_SESION} R-16:`],
+    nombre: "C-13. cartera_clientes sin la política restrictiva de aal2",
+    sql: `drop policy ${politicaAal2("cartera_clientes")} on public.cartera_clientes`,
+    comprobar: `select not exists (select 1 ${politicaDeCartera("cartera_clientes", "cartera_clientes: exigir segundo factor (aal2)")}) as ok`,
+  },
+  {
+    // Como la mutación 2 y M-3, vista desde la cartera: el usuario inactivo
+    // vuelve a tener fila y lee y escribe sus clientes.
+    id: "C14",
+    detectan: [`${CARTERA_SESION} R-17:`],
+    nombre: "C-14. privado.usuario_actual() sin 'and u.activo' (el inactivo vuelve a leer y escribir su cartera)",
+    sql: `
+create or replace function privado.usuario_actual()
+returns setof public.usuarios
+language sql stable security definer set search_path = '' rows 1
+as $$
+  select u.* from public.usuarios u where u.auth_id = (select auth.uid());
+$$;`,
+    comprobar: `select position('u.activo' in ${definicion("privado.usuario_actual()")}) = 0 as ok`,
+  },
+];
+MUTACIONES.push(...MUTACIONES_CARTERA);
+
 // Tablas de plan y proyección (rebanadas 1 a 4), para las cuentas de políticas.
 const TABLAS_SEMANA = "'plan_versiones', 'plan_bloques', 'proyeccion_versiones', 'proyeccion_filas'";
 
-// Estado normal esperado después de db:reset. Al día con las 20 migraciones de
-// la rama hasta 20261211120000 (rebanada 6, T4, P1 del §14 del plan).
+// Tablas de la cartera propia (rebanada 7), para las cuentas de políticas.
+const TABLAS_CARTERA = "'cartera_clientes', 'cartera_inversiones', 'cartera_historial_ejecutivo'";
+
+// Estado normal esperado después de db:reset. Al día con las 24 migraciones de
+// la rama hasta 20261216130000 (rebanada 6, T4, P1 del §14 del plan; rebanada 7,
+// tramo 6: cartera propia).
 const COMPROBACIONES_FINALES = [
   {
-    nombre: "24 políticas permisivas en public: 1 de lectura en cada tabla de organización; 3 en prospectos, biblioteca y biblioteca_carpetas (leer, crear, editar o archivar); 2 en plan_versiones y proyeccion_versiones (leer y crear) y 4 en plan_bloques y proyeccion_filas (leer, crear, editar y borrar)",
-    sql: `select count(*) = 24
-                 and count(*) filter (where tablename not in ('prospectos', 'biblioteca', 'biblioteca_carpetas', ${TABLAS_SEMANA}) and cmd = 'SELECT') = 3
-                 and count(distinct tablename) filter (where tablename not in ('prospectos', 'biblioteca', 'biblioteca_carpetas', ${TABLAS_SEMANA})) = 3
+    nombre: "31 políticas permisivas en public: 1 de lectura en cada tabla de organización; 3 en prospectos, biblioteca y biblioteca_carpetas (leer, crear, editar o archivar); 2 en plan_versiones y proyeccion_versiones (leer y crear); 4 en plan_bloques y proyeccion_filas (leer, crear, editar y borrar); 3 en cartera_clientes y cartera_inversiones (leer, crear, editar) y 1 en cartera_historial_ejecutivo (leer)",
+    sql: `select count(*) = 31
+                 and count(*) filter (where tablename not in ('prospectos', 'biblioteca', 'biblioteca_carpetas', ${TABLAS_SEMANA}, ${TABLAS_CARTERA}) and cmd = 'SELECT') = 3
+                 and count(distinct tablename) filter (where tablename not in ('prospectos', 'biblioteca', 'biblioteca_carpetas', ${TABLAS_SEMANA}, ${TABLAS_CARTERA})) = 3
+                 and array_agg(cmd::text order by cmd::text) filter (where tablename = 'cartera_clientes')
+                     = array['INSERT', 'SELECT', 'UPDATE']
+                 and array_agg(cmd::text order by cmd::text) filter (where tablename = 'cartera_inversiones')
+                     = array['INSERT', 'SELECT', 'UPDATE']
+                 and array_agg(cmd::text order by cmd::text) filter (where tablename = 'cartera_historial_ejecutivo')
+                     = array['SELECT']
                  and array_agg(cmd::text order by cmd::text) filter (where tablename = 'plan_versiones')
                      = array['INSERT', 'SELECT']
                  and array_agg(cmd::text order by cmd::text) filter (where tablename = 'plan_bloques')
@@ -865,14 +1054,14 @@ const COMPROBACIONES_FINALES = [
                       from pg_policies where schemaname = 'storage' and tablename = 'objects') as ok`,
   },
   {
-    nombre: "16 políticas restrictivas de aal2, una por tabla con RLS en public (15) y en storage.objects, iguales a las de mfa_aal2",
-    sql: `select count(*) = 16
-                 and count(distinct schemaname || '.' || tablename) = 16
+    nombre: "19 políticas restrictivas de aal2, una por tabla con RLS en public (18, con las 3 de cartera) y en storage.objects, iguales a las de mfa_aal2",
+    sql: `select count(*) = 19
+                 and count(distinct schemaname || '.' || tablename) = 19
                  and bool_and(roles = '{authenticated}' and cmd = 'ALL' and with_check is null
                               and (policyname = tablename || ': exigir segundo factor (aal2)'
                                    or policyname = 'almacenamiento: exigir segundo factor (aal2)'))
                  and bool_and(replace(qual, ' ', '') = $q$((SELECT(auth.jwt()->>'aal'::text))='aal2'::text)$q$)
-                 and (select count(*) = 15 from pg_class c join pg_namespace n on n.oid = c.relnamespace
+                 and (select count(*) = 18 from pg_class c join pg_namespace n on n.oid = c.relnamespace
                       where n.nspname = 'public' and c.relkind = 'r' and c.relrowsecurity) as ok
           from pg_policies where permissive = 'RESTRICTIVE'`,
   },
@@ -890,9 +1079,13 @@ const COMPROBACIONES_FINALES = [
                           'public.parametros_cuentas'::regclass)`,
   },
   {
-    nombre: "escritura de cuentas y funciones de public: las 15 funciones de public que no son de trigger (las 10 de cuentas, enviar_plan, enviar_proyeccion, sucursales_para_alta, puede_cancelar_invitacion y puede_reenviar_invitacion) son security definer, con search_path vacío, execute solo para authenticated, y las de cuentas conservan sus reglas originales; authenticated sin escritura directa en usuarios",
-    sql: `select count(*) = 15
-                 and bool_and(p.prosecdef and p.proconfig = array['search_path=""']
+    // Excepción documentada (decisión de Fernando, 17/12/2026): crear_cliente_con_inversion
+    // es security invoker a propósito (la RLS se aplica al usuario que llama). Pendiente
+    // de revisión por quien escribió la migración antes de producción. Las demás, definer.
+    nombre: "escritura de cuentas y funciones de public: las 16 funciones de public que no son de trigger (las 10 de cuentas, enviar_plan, enviar_proyeccion, sucursales_para_alta, puede_cancelar_invitacion, puede_reenviar_invitacion y crear_cliente_con_inversion) son security definer salvo la excepción crear_cliente_con_inversion (security invoker), con search_path vacío, execute solo para authenticated, y las de cuentas conservan sus reglas originales; authenticated sin escritura directa en usuarios",
+    sql: `select count(*) = 16
+                 and bool_and(p.prosecdef = (p.proname not in ('crear_cliente_con_inversion'))
+                              and p.proconfig = array['search_path=""']
                               and has_function_privilege('authenticated', p.oid, 'EXECUTE')
                               and not has_function_privilege('anon', p.oid, 'EXECUTE'))
                  and position('is distinct from ''aal2''' in ${definicion("privado.exigir_sesion_aal2()")}) > 0
@@ -916,11 +1109,15 @@ const COMPROBACIONES_FINALES = [
           where n.nspname = 'public' and p.prorettype <> 'trigger'::regtype`,
   },
   {
+    // Enmienda del 17/12/2026 (aprobada por Fernando): count(*) de 12 a 16 con las 4 de trigger
+    // de privado de 20261216120000_cartera_propia.sql: impedir_reasignar_cliente_cartera (línea 184),
+    // impedir_mover_inversion_cartera (209), historial_alta_cliente_cartera (231) e
+    // impedir_editar_historial_cartera (256).
     nombre: "funciones de cuentas: validar_cadena_de_mando y las de trigger de privado son security definer, con search_path vacío y sin ejecución para anon ni authenticated; el índice único de autorizaciones existe; las reglas son las originales",
     sql: `select bool_and(p.prosecdef and p.proconfig = array['search_path=""']
                           and not has_function_privilege('anon', p.oid, 'EXECUTE')
                           and not has_function_privilege('authenticated', p.oid, 'EXECUTE'))
-                 and count(*) = 12
+                 and count(*) = 16
                  and to_regclass('public.autorizaciones_alta_director_persona_unica') is not null
                  and position('not in (''EJECUTIVO'', ''EXTERNO'')' in ${definicion("privado.validar_cambio_de_rol()")}) > 0
                  and position('old.rol = ''EXTERNO'' and new.rol <> ''EXTERNO''' in ${definicion("privado.validar_cambio_de_rol()")}) > 0
@@ -934,15 +1131,18 @@ const COMPROBACIONES_FINALES = [
              or (n.nspname = 'privado' and p.prorettype = 'trigger'::regtype)`,
   },
   {
-    nombre: "las treinta y tres funciones de privado",
+    nombre: "las treinta y nueve funciones de privado",
     sql: `select array_agg(p.proname::text order by p.proname)
                  = array['actor_actual', 'bitacora_autorizaciones_alta_director', 'bitacora_parametros_cuentas',
                          'bitacora_solicitudes_alta_director', 'bitacora_usuarios', 'cambiar_activo',
                          'es_administrador', 'exigir_administrador', 'exigir_alcance_sucursal', 'exigir_alcance_usuario',
                          'exigir_bandera_solo_sistemas', 'exigir_director_solo_sistemas', 'exigir_dominio_interno',
-                         'exigir_sesion_aal2', 'historial_usuarios', 'impedir_editar_bitacora', 'organizacion_actual_id',
+                         'exigir_sesion_aal2', 'historial_alta_cliente_cartera', 'historial_usuarios',
+                         'impedir_editar_bitacora', 'impedir_editar_historial_cartera', 'impedir_mover_inversion_cartera',
+                         'impedir_reasignar_cliente_cartera', 'organizacion_actual_id',
                          'parametro_cuentas', 'parece_dato_sensible', 'proteger_historial',
-                         'proteger_parametros_cuentas', 'puede_editar_semana_de', 'semana_del_plan', 'subordinados',
+                         'proteger_parametros_cuentas', 'puede_editar_semana_de', 'puede_escribir_cartera',
+                         'puede_leer_cartera_de', 'semana_del_plan', 'subordinados',
                          'sucursal_visible', 'tiene_autoridad_sobre_invitacion', 'usuario_actual',
                          'usuario_actual_id', 'usuarios_de_mi_organizacion', 'validar_alta',
                          'validar_autorizacion_alta_director', 'validar_cambio_de_rol', 'validar_red_externos'] as ok

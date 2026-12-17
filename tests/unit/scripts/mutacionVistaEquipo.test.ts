@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -101,8 +101,8 @@ describe("M-4: la sucursal en lugar de la cadena de mando (P4, sin cambios)", ()
 // «Verificación de revisión (17/12/2026)»): el esquema actual tiene 24
 // migraciones. Las de cartera propia (20261216120000) agregan 7 políticas
 // permisivas, 3 restrictivas de aal2, 3 tablas con RLS y 6 funciones de privado.
-// El conteo de funciones de public (crear_cliente_con_inversion es security
-// invoker) queda PENDIENTE de la decisión de Fernando: esa prueba no cambia.
+// Funciones de public: 15 -> 16; crear_cliente_con_inversion es security
+// invoker y queda como excepción documentada (decisión de Fernando, 17/12/2026).
 describe("estado normal al esquema actual: 24 migraciones (P1; rebanada 7, tramo 6)", () => {
   const comprobacion = (inicio: string) => {
     const c = COMPROBACIONES_FINALES.find((x) => x.nombre.startsWith(inicio));
@@ -136,8 +136,55 @@ describe("estado normal al esquema actual: 24 migraciones (P1; rebanada 7, tramo
     expect(sql).toContain("select count(*) = 18 from pg_class");
   });
 
-  it("15 funciones de public (sin las de trigger), todas security definer y sin execute para anon", () => {
-    expect(comprobacion("escritura de cuentas y funciones de public")).toContain("select count(*) = 15");
+  // Excepciones a «toda función de public que no es de trigger es security
+  // definer» (decisión de Fernando, 17/12/2026). Una sola entrada; cualquier
+  // otra función que no sea security definer hace fallar la prueba.
+  const EXCEPCIONES_SECURITY_INVOKER: readonly string[] = [
+    // security invoker a propósito: con RLS, las políticas de cartera_clientes y
+    // cartera_inversiones se aplican al usuario que llama (mismas reglas que el
+    // insert directo). Pendiente de revisión por quien escribió la migración antes de producción.
+    "crear_cliente_con_inversion",
+  ];
+
+  /** Definición vigente (la última) de cada función de public en las migraciones, en orden. */
+  function funcionesDePublic(): Map<string, { trigger: boolean; definer: boolean; invoker: boolean }> {
+    const dir = join(RAIZ, "supabase", "migrations");
+    const vigentes = new Map<string, { trigger: boolean; definer: boolean; invoker: boolean }>();
+    for (const archivo of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort()) {
+      const texto = readFileSync(join(dir, archivo), "utf8");
+      const re = /(create(?:\s+or\s+replace)?\s+function|drop\s+function(?:\s+if\s+exists)?)\s+public\.(\w+)/gi;
+      for (let m = re.exec(texto); m !== null; m = re.exec(texto)) {
+        const nombre = m[2].toLowerCase();
+        if (/^drop/i.test(m[1])) {
+          vigentes.delete(nombre);
+          continue;
+        }
+        const resto = texto.slice(m.index);
+        const fin = resto.search(/\bas\s+\$\w*\$/i);
+        expect(fin, `${archivo}: la función public.${nombre} tiene cuerpo`).toBeGreaterThan(0);
+        const encabezado = resto.slice(0, fin);
+        vigentes.set(nombre, {
+          trigger: /returns\s+trigger/i.test(encabezado),
+          definer: /security\s+definer/i.test(encabezado),
+          invoker: /security\s+invoker/i.test(encabezado),
+        });
+      }
+    }
+    return vigentes;
+  }
+
+  it("excepciones: en las migraciones, las únicas funciones de public (sin las de trigger) que no son security definer son las de la lista", () => {
+    const noTrigger = [...funcionesDePublic()].filter(([, f]) => !f.trigger);
+    expect(noTrigger).toHaveLength(16);
+    const sinDefiner = noTrigger.filter(([, f]) => !f.definer).map(([n]) => n).sort();
+    expect(sinDefiner).toEqual([...EXCEPCIONES_SECURITY_INVOKER].sort());
+    for (const n of EXCEPCIONES_SECURITY_INVOKER) expect(noTrigger.find(([x]) => x === n)?.[1].invoker, `${n} es security invoker explícito`).toBe(true);
+  });
+
+  it("16 funciones de public (sin las de trigger): todas security definer salvo las excepciones, y sin execute para anon", () => {
+    const sql = comprobacion("escritura de cuentas y funciones de public");
+    expect(sql).toContain("select count(*) = 16");
+    for (const n of EXCEPCIONES_SECURITY_INVOKER) expect(sql, `la comprobación exime a ${n} de security definer`).toContain(`'${n}'`);
   });
 
   it("las 39 funciones de privado, con las de invitación, administrador, plan y cartera propia", () => {

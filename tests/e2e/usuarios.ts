@@ -196,6 +196,31 @@ export async function marcarSistemasE2E(usuarioId: string): Promise<void> {
   if (error) falla("poner la bandera Sistemas", error.message);
 }
 
+/**
+ * Cliente sintético de la cartera propia de un usuario E2E, con su primera
+ * inversión (MXN). Lo crea el administrador con el ejecutivo explícito; la base
+ * asigna el folio y anota el alta en el historial. Devuelve el id del cliente.
+ */
+export async function crearClienteCarteraE2E(datos: {
+  ejecutivoId: string;
+  nombre: string;
+  telefono: string;
+  monto: string;
+  fechaVencimiento: string;
+  notas?: string;
+}): Promise<string> {
+  const cliente = await admin()
+    .from("cartera_clientes")
+    .insert({ ejecutivo_id: datos.ejecutivoId, nombre: datos.nombre, telefono: datos.telefono, notas: datos.notas ?? "" })
+    .select("id")
+    .single();
+  if (cliente.error) falla(`crear el cliente de cartera ${datos.nombre}`, cliente.error.message);
+  const id = cliente.data.id as string;
+  const inversion = await admin().from("cartera_inversiones").insert({ cliente_id: id, monto: datos.monto, fecha_vencimiento: datos.fechaVencimiento });
+  if (inversion.error) falla(`crear la inversión del cliente ${datos.nombre}`, inversion.error.message);
+  return id;
+}
+
 /** Prospecto sintético a nombre de un usuario E2E (lo crea el administrador, con el ejecutivo explícito). */
 export async function crearProspectoE2E(datos: {
   ejecutivoId: string;
@@ -431,14 +456,18 @@ export async function idUsuarioE2E(correo: string): Promise<string | null> {
   return (data?.id as string | undefined) ?? null;
 }
 
-/** Cuánto queda de lo E2E: cuentas, filas de usuarios, sus prospectos y la organización. */
-export async function contarRestosE2E(idsUsuarios: readonly string[]): Promise<{ cuentas: number; usuarios: number; prospectos: number; organizaciones: number }> {
+/** Cuánto queda de lo E2E: cuentas, filas de usuarios, sus prospectos, sus clientes de cartera y la organización. */
+export async function contarRestosE2E(
+  idsUsuarios: readonly string[],
+): Promise<{ cuentas: number; usuarios: number; prospectos: number; organizaciones: number; clientesCartera: number }> {
   const cuentas = (await cuentasE2E()).length;
   const u = await admin().from("usuarios").select("id", { count: "exact", head: true }).in("id", [...idsUsuarios]);
   const p = await admin().from("prospectos").select("id", { count: "exact", head: true }).in("ejecutivo_id", [...idsUsuarios]);
   const o = await admin().from("organizaciones").select("id", { count: "exact", head: true }).eq("nombre", ORGANIZACION_E2E);
-  for (const r of [u, p, o]) if (r.error) falla("contar los restos E2E", r.error.message);
-  return { cuentas, usuarios: u.count ?? -1, prospectos: p.count ?? -1, organizaciones: o.count ?? -1 };
+  // Clientes de cartera propia de los usuarios E2E (sus inversiones e historial caen con ellos en borrarTodoE2E).
+  const c = await admin().from("cartera_clientes").select("id", { count: "exact", head: true }).in("ejecutivo_id", [...idsUsuarios]);
+  for (const r of [u, p, o, c]) if (r.error) falla("contar los restos E2E", r.error.message);
+  return { cuentas, usuarios: u.count ?? -1, prospectos: p.count ?? -1, organizaciones: o.count ?? -1, clientesCartera: c.count ?? -1 };
 }
 
 /** Ids de las filas de usuarios de todas las cuentas E2E. */
@@ -500,6 +529,20 @@ export async function borrarTodoE2E(): Promise<void> {
     if (usuarios.error) falla("leer los usuarios E2E", usuarios.error.message);
     const idsUsuarios = usuarios.data.map((u) => u.id as string);
     if (idsUsuarios.length > 0) {
+      // Cartera propia (rebanada 7, tramo 6): cartera_clientes.ejecutivo_id y el historial
+      // son "on delete restrict" hacia usuarios, y el historial y las inversiones hacia el
+      // cliente: primero el historial y las inversiones, luego los clientes.
+      const clientes = await admin().from("cartera_clientes").select("id").in("ejecutivo_id", idsUsuarios);
+      if (clientes.error) falla("leer los clientes de cartera E2E", clientes.error.message);
+      const idsClientes = clientes.data.map((c) => c.id as string);
+      if (idsClientes.length > 0) {
+        const h = await admin().from("cartera_historial_ejecutivo").delete().in("cliente_id", idsClientes);
+        if (h.error) falla("borrar el historial de cartera E2E", h.error.message);
+        const inv = await admin().from("cartera_inversiones").delete().in("cliente_id", idsClientes);
+        if (inv.error) falla("borrar las inversiones de cartera E2E", inv.error.message);
+      }
+      const cc = await admin().from("cartera_clientes").delete().in("ejecutivo_id", idsUsuarios);
+      if (cc.error) falla("borrar los clientes de cartera E2E", cc.error.message);
       // proyeccion_filas.prospecto_id es "on delete restrict": las versiones (y sus filas, en cascada) van primero.
       const v = await admin().from("proyeccion_versiones").delete().in("ejecutivo_id", idsUsuarios);
       if (v.error) falla("borrar las proyecciones E2E", v.error.message);

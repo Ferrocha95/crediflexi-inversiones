@@ -14,7 +14,7 @@ teardown("borrar los usuarios e2e, sus prospectos y la sesión guardada, sin dej
 
   const usuarios = await idsUsuariosE2E();
   await borrarTodoE2E();
-  expect(await contarRestosE2E(usuarios)).toEqual({ cuentas: 0, usuarios: 0, prospectos: 0, organizaciones: 0 });
+  expect(await contarRestosE2E(usuarios)).toEqual({ cuentas: 0, usuarios: 0, prospectos: 0, organizaciones: 0, clientesCartera: 0 });
 
   rmSync(path.dirname(RUTA_SESION), { recursive: true, force: true });
 });
