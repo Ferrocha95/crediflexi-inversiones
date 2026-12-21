@@ -13,13 +13,19 @@ test.use({ storageState: { cookies: [], origins: [] } });
 
 const VENCE = "2027-06-30";
 
-/** Entra a /clientes, elige `ejecutivoId` en el selector «Ejecutivo» y abre su cartera. */
-async function verCarteraDe(page: Page, ejecutivoId: string) {
+/**
+ * Entra a /clientes, elige `ejecutivoId` en el selector «Ejecutivo», abre su
+ * cartera y espera a que cargue con `nombreCliente`. El aviso de elegir se busca
+ * en el párrafo: el mismo texto es también la opción deshabilitada del select,
+ * que para Playwright siempre está oculta.
+ */
+async function verCarteraDe(page: Page, ejecutivoId: string, nombreCliente: string) {
   await page.goto("/clientes");
-  await expect(page.getByText(T.eligeEjecutivo).first()).toBeVisible();
+  await expect(page.locator("p", { hasText: T.eligeEjecutivo })).toBeVisible();
   await page.getByLabel(T.ejecutivo).selectOption(ejecutivoId);
   await page.getByRole("button", { name: T.verCartera }).click();
   await expect(page).toHaveURL(new RegExp(`/clientes\\?ejecutivo=${ejecutivoId}`));
+  await expect(page.getByRole("link", { name: nombreCliente })).toBeVisible();
 }
 
 /** La cartera y la ficha se ven en solo lectura: sin crear, editar, agregar ni archivar. */
@@ -47,7 +53,7 @@ test.describe("cartera propia: el superior lee su cadena en solo lectura", () =>
     await crearClienteCarteraE2E({ ejecutivoId: ejecutivo.usuarioId, nombre, telefono: "5500000701", monto: "25000.00", fechaVencimiento: VENCE });
 
     await entrar(page, gerente.correo, gerente.contrasena);
-    await verCarteraDe(page, ejecutivo.usuarioId);
+    await verCarteraDe(page, ejecutivo.usuarioId, nombre);
     await expect(page.getByRole("link", { name: nombre })).toBeVisible();
     await soloLectura(page, nombre);
   });
@@ -70,7 +76,7 @@ test.describe("cartera propia: el superior lee su cadena en solo lectura", () =>
     await crearClienteCarteraE2E({ ejecutivoId: ejecutivo.usuarioId, nombre, telefono: "5500000702", monto: "30000.00", fechaVencimiento: VENCE });
 
     await entrar(page, director.correo, director.contrasena);
-    await verCarteraDe(page, ejecutivo.usuarioId);
+    await verCarteraDe(page, ejecutivo.usuarioId, nombre);
     await expect(page.getByRole("link", { name: nombre })).toBeVisible();
     await soloLectura(page, nombre);
   });
@@ -83,7 +89,9 @@ test.describe("cartera propia: el superior lee su cadena en solo lectura", () =>
 
     await entrar(page, gerente.correo, gerente.contrasena);
     await page.goto(`/clientes?ejecutivo=${fuera.usuarioId}`);
-    await expect(page.getByText(T.sinPermisoEjecutivo)).toBeVisible();
+    // Positiva: el rechazo se ve como aviso de error (role="alert"), no solo la falta de clientes.
+    await expect(page.getByRole("alert").filter({ hasText: T.sinPermisoEjecutivo })).toBeVisible();
+    await expect(page.getByText(T.soloLectura)).toHaveCount(0);
     await expect(page.getByText(nombre)).toHaveCount(0);
   });
 });

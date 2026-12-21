@@ -283,18 +283,23 @@ test("máximo 4 capas con desenfoque por pantalla", async ({ page }) => {
 });
 
 test.describe("inicio", () => {
-  test("cuatro tarjetas en Próximamente, cinco con datos reales, sin cifras de dinero, y los accesos a cotizador y nuevo prospecto funcionan", async ({ page }) => {
+  test("tres tarjetas en Próximamente, seis con datos reales, sin cifras de dinero, y los accesos a cotizador y nuevo prospecto funcionan", async ({ page }) => {
     await page.goto("/");
     const resumen = page.getByRole("region", { name: "Resumen" });
     const tarjetas = resumen.getByRole("region");
     await expect(tarjetas).toHaveCount(9);
-    const reales = ["Pipeline por estatus", "Seguimientos de hoy", "Envío del viernes", "Proyección de la semana", "Plan de hoy"];
+    const reales = ["Pipeline por estatus", "Seguimientos de hoy", "Envío del viernes", "Proyección de la semana", "Plan de hoy", "Vencimientos"];
     for (const t of await tarjetas.all()) {
       const titulo = (await t.getByRole("heading").textContent()) ?? "";
       // "Seguimientos de hoy" lleva el conteo en el título: "Seguimientos de hoy (0)".
       if (reales.some((r) => titulo.startsWith(r))) await expect(t, titulo).not.toContainText("Próximamente");
       else await expect(t, titulo).toContainText("Próximamente");
     }
+    // Tramo 5b: la tarjeta de vencimientos con datos. El usuario principal no
+    // tiene clientes de cartera: título con los días del parámetro y el texto vacío.
+    const vencimientos = resumen.getByRole("region", { name: /^Vencimientos/ });
+    await expect(vencimientos.getByRole("heading")).toHaveText(/^Vencimientos de los próximos \d+ días$/);
+    await expect(vencimientos).toContainText(/No hay vencimientos en los próximos \d+ días\./);
     await expect(resumen).not.toContainText("$");
     await page.getByRole("link", { name: /Nueva cotización/ }).click();
     await expect(page).toHaveURL(/\/cotizador$/);
