@@ -26,7 +26,7 @@ const TARJETAS = {
   TarjetaPlanHoy: { titulo: "Plan de hoy", ejemplo: PLAN_HOY_EJEMPLO },
   TarjetaEnvioViernes: { titulo: "Envío del viernes", ejemplo: ENVIO_EJEMPLO },
   TarjetaCarteraTotal: { titulo: "Cartera total", ejemplo: CARTERA_TOTAL_EJEMPLO },
-  TarjetaVencimientos: { titulo: "Vencimientos de los próximos 30 días", ejemplo: VENCIMIENTOS_EJEMPLO },
+  TarjetaVencimientos: { titulo: "Vencimientos", ejemplo: VENCIMIENTOS_EJEMPLO },
   TarjetaDocumentosPorVencer: { titulo: "Documentos por vencer", ejemplo: DOCUMENTOS_POR_VENCER_EJEMPLO },
 } as const;
 
@@ -44,20 +44,20 @@ describe("página de inicio (/): ningún dato inventado", () => {
   });
 
   // Sprint 2b, etapa E: pipeline por estatus, seguimientos de hoy y envío del
-  // viernes; rebanada 5: proyección de la semana y plan de hoy. Las otras
-  // cuatro siguen en "Próximamente".
-  const CON_DATOS = ["TarjetaPipelineEstatus", "TarjetaSeguimientos", "TarjetaEnvioViernes", "TarjetaProyeccionSemana", "TarjetaPlanHoy"];
+  // viernes; rebanada 5: proyección de la semana y plan de hoy; tramo 5b de
+  // cartera propia: vencimientos. Las otras tres siguen en "Próximamente".
+  const CON_DATOS = ["TarjetaPipelineEstatus", "TarjetaSeguimientos", "TarjetaEnvioViernes", "TarjetaProyeccionSemana", "TarjetaPlanHoy", "TarjetaVencimientos"];
 
-  it("solo las cinco tarjetas reales reciben datos; las tres del pipeline salen de resumenInicio", () => {
+  it("solo las seis tarjetas reales reciben datos; las tres del pipeline salen de resumenInicio", () => {
     expect([...pagina.matchAll(/<(Tarjeta\w+) datos=/g)].map((m) => m[1]).sort()).toEqual([...CON_DATOS].sort());
     expect(pagina).toMatch(/resumenInicio\(/);
   });
 
-  it("las otras cuatro tarjetas van sin datos", () => {
+  it("las otras tres tarjetas van sin datos", () => {
     const sinDatos = Object.keys(TARJETAS).filter((n) => !CON_DATOS.includes(n));
-    expect(sinDatos).toHaveLength(4);
+    expect(sinDatos).toHaveLength(3);
     for (const nombre of sinDatos) expect(pagina).toContain(`<${nombre} />`);
-    expect(pagina.match(/<Tarjeta\w+ \/>/g)).toHaveLength(4);
+    expect(pagina.match(/<Tarjeta\w+ \/>/g)).toHaveLength(3);
   });
 
   it("los accesos a nueva cotización y a nuevo prospecto están activos", () => {

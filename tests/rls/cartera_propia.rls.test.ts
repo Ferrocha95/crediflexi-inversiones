@@ -468,3 +468,46 @@ describe("alta atómica: cliente con su primera inversión (decisión de Fernand
     expect(delGerente.error?.code, "el gerente no da de alta").toBe(PERMISO_DENEGADO);
   });
 });
+
+// Tramo 5b (C:\dev\informes\cartera_propia_tramo5b_plan.md, riesgo R-1;
+// verificación de revisión del 17/12/2026): hasta aquí ninguna prueba hacía
+// leer cartera_inversiones ni cartera_historial_ejecutivo a un usuario que no
+// fuera el administrador. Cada prueba incluye el caso que SÍ debe leer, para
+// que una política cerrada del todo no pase en vacío. Aprobadas por Fernando
+// el 21/12/2026; escritas sin correr.
+
+/** Ids de los clientes con filas de `tabla` que `quien` lee, entre los clientes dados. */
+async function leidosDe(quien: SupabaseClient, tabla: "cartera_inversiones" | "cartera_historial_ejecutivo", clienteIds: readonly string[]): Promise<string[]> {
+  const { data, error } = await quien.from(tabla).select("cliente_id").in("cliente_id", clienteIds);
+  if (error) throw new Error(`No se pudo leer ${tabla}: ${error.message}`);
+  return [...new Set(data.map((f) => f.cliente_id as string))].sort();
+}
+
+describe("lectura de inversiones e historial: solo el dueño y su cadena", () => {
+  it("R-25: el ejecutivo y el gerente no leen las inversiones de un cliente que no es suyo ni de su cadena; el dueño y su gerente sí", async () => {
+    const propio = await clienteDe(ejecutivo);
+    const delCompanero = await clienteDe(companero);
+    const deOtraCadena = await clienteDe(ejecutivo2);
+    for (const c of [propio, delCompanero, deOtraCadena]) await inversionDe(c.id);
+    const todos = [propio.id, delCompanero.id, deOtraCadena.id];
+
+    expect(await leidosDe(await como(ejecutivo), "cartera_inversiones", todos), "el ejecutivo solo lee las de su cliente").toEqual([propio.id]);
+    expect(await leidosDe(await como(gerente), "cartera_inversiones", todos), "el gerente lee las de su cadena, no las de otro gerente").toEqual(
+      [propio.id, delCompanero.id].sort(),
+    );
+    expect(await leidosDe(await como(ajeno), "cartera_inversiones", todos), "otra organización no lee nada").toEqual([]);
+  });
+
+  it("R-26: un usuario que no es administrador no lee el historial de ejecutivo de otro ejecutivo; el dueño sí lee el suyo", async () => {
+    // El alta del cliente deja su fila de historial (disparador cartera_clientes_historial_alta).
+    const propio = await clienteDe(ejecutivo);
+    const delCompanero = await clienteDe(companero);
+    const deOtraCadena = await clienteDe(ejecutivo2);
+    const todos = [propio.id, delCompanero.id, deOtraCadena.id];
+
+    expect(await leidosDe(await como(ejecutivo), "cartera_historial_ejecutivo", todos), "el ejecutivo lee solo el historial de su cliente").toEqual([propio.id]);
+    expect(await leidosDe(await como(externo), "cartera_historial_ejecutivo", todos), "el externo no lee el de su patrocinador").toEqual([]);
+    expect(await leidosDe(await como(gerente2), "cartera_historial_ejecutivo", todos), "un gerente no lee el de otra cadena").toEqual([deOtraCadena.id]);
+    expect(await leidosDe(await como(ajeno), "cartera_historial_ejecutivo", todos), "otra organización no lee nada").toEqual([]);
+  });
+});

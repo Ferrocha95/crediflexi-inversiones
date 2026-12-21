@@ -4,6 +4,7 @@ import { Decimal } from "../../domain/comun/decimal";
 import { ROLES_CON_CARTERA, ROLES_LECTURA_CADENA } from "../../aplicacion/carteraPropia/acceso";
 import { MENSAJE_ERROR_LECTURA_CARTERA } from "../../aplicacion/carteraPropia/textos";
 import type { UsuarioSesion } from "../sesion";
+import type { InversionInicio } from "../../aplicacion/inicio/vencimientos";
 
 export { MENSAJE_ERROR_LECTURA_CARTERA };
 
@@ -93,6 +94,33 @@ export async function listarClientes(
   if (error) throw new Error(MENSAJE_ERROR_LECTURA_CARTERA);
   const clientes = (data as unknown as FilaCliente[]).map(aCliente);
   return opciones.archivados ? clientes.filter((c) => c.archivadoEn !== null) : clientes;
+}
+
+/**
+ * Inicio, tarjeta de vencimientos (tramo 5b): los clientes activos de esos
+ * ejecutivos, con todas sus inversiones (las archivadas y las fechas las filtra
+ * la función pura). Con la sesión del usuario: la RLS limita además a su
+ * cadena. Sin ids no consulta. Lanza un Error con MENSAJE_ERROR_LECTURA_CARTERA
+ * si la base falla.
+ */
+export async function listarInversionesVigentes(cliente: SupabaseClient, ejecutivoIds: readonly string[]): Promise<InversionInicio[]> {
+  if (ejecutivoIds.length === 0) return [];
+  const { data, error } = await cliente.from("cartera_clientes").select(COLUMNAS).in("ejecutivo_id", [...ejecutivoIds]).is("archivado_en", null);
+  if (error) throw new Error(MENSAJE_ERROR_LECTURA_CARTERA);
+  return (data as unknown as FilaCliente[]).flatMap((c) =>
+    (c.inversiones ?? []).map(
+      (i): InversionInicio => ({
+        id: i.id,
+        clienteId: c.id,
+        cliente: c.nombre,
+        ejecutivoId: c.ejecutivo_id,
+        monto: new Decimal(String(i.monto)),
+        fechaVencimiento: i.fecha_vencimiento,
+        archivada: i.archivado_en !== null,
+        clienteArchivado: c.archivado_en !== null,
+      }),
+    ),
+  );
 }
 
 /**

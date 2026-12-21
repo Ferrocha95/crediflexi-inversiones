@@ -87,3 +87,75 @@ test.describe("cartera propia: el superior lee su cadena en solo lectura", () =>
     await expect(page.getByText(nombre)).toHaveCount(0);
   });
 });
+
+// Tramo 5b, E-11 (C:\dev\informes\cartera_propia_tramo5b_plan.md §3): la tarjeta
+// de vencimientos de Inicio. El ejecutivo ve los suyos dentro del primer corte
+// del parámetro (30 días con la semilla), con nombre, monto, fecha y enlace a la
+// ficha, y no los de otro ejecutivo; el gerente ve los de su cadena con el nombre
+// del ejecutivo. Las fechas son relativas a hoy en la Ciudad de México. Escrita
+// el 21/12/2026, sin correr: solo en la base separada (55421).
+
+/** Hoy en la Ciudad de México más `dias`, en AAAA-MM-DD. */
+function enDias(dias: number): string {
+  const hoy = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Mexico_City" }).format(new Date());
+  const f = new Date(`${hoy}T12:00:00Z`);
+  f.setUTCDate(f.getUTCDate() + dias);
+  return f.toISOString().slice(0, 10);
+}
+
+/** AAAA-MM-DD a DD/MM/AAAA, como lo muestra la tarjeta. */
+const comoFecha = (iso: string) => iso.split("-").reverse().join("/");
+
+const tarjetaVencimientos = (page: Page) => page.getByRole("region", { name: /^Vencimientos/ });
+
+test.describe("cartera propia: vencimientos en Inicio (E-11)", () => {
+  test("E-11a: el EJECUTIVO ve su cliente que vence en 10 días, con monto, fecha y enlace a la ficha; no el de 40 días ni el de otro ejecutivo", async ({ page }) => {
+    const gerente = await crearUsuarioE2E({ correo: correoUnico("venc-gerente-a"), nombre: "Gerente E2E Vencimientos A", rol: "GERENTE", sinFactor: true });
+    const ejecutivo = await crearUsuarioE2E({ correo: correoUnico("venc-ejecutivo"), nombre: "Ejecutiva E2E Vencimientos", rol: "EJECUTIVO", jefeId: gerente.usuarioId });
+    const otro = await crearUsuarioE2E({ correo: correoUnico("venc-otro"), nombre: "Ejecutivo E2E Vencimientos Otro", rol: "EJECUTIVO", jefeId: gerente.usuarioId, sinFactor: true });
+    const vence = enDias(10);
+    const cercano = await crearClienteCarteraE2E({ ejecutivoId: ejecutivo.usuarioId, nombre: "Cliente Sintético Vence Pronto", telefono: "5500000711", monto: "25000.00", fechaVencimiento: vence });
+    await crearClienteCarteraE2E({ ejecutivoId: ejecutivo.usuarioId, nombre: "Cliente Sintético Vence Lejos", telefono: "5500000712", monto: "40000.00", fechaVencimiento: enDias(40) });
+    await crearClienteCarteraE2E({ ejecutivoId: otro.usuarioId, nombre: "Cliente Sintético De Otro", telefono: "5500000713", monto: "15000.00", fechaVencimiento: vence });
+
+    await entrar(page, ejecutivo.correo, ejecutivo.contrasena);
+    await page.goto("/");
+
+    const tarjeta = tarjetaVencimientos(page);
+    await expect(tarjeta.getByRole("heading")).toHaveText(/^Vencimientos de los próximos \d+ días$/);
+    await expect(tarjeta).not.toContainText("Próximamente");
+    await expect(tarjeta).toContainText("Cliente Sintético Vence Pronto");
+    await expect(tarjeta).toContainText("$25,000.00");
+    await expect(tarjeta).toContainText(comoFecha(vence));
+    await expect(tarjeta).not.toContainText("Cliente Sintético Vence Lejos");
+    await expect(tarjeta).not.toContainText("Cliente Sintético De Otro");
+    // El ejecutivo ve sus propios clientes: sin nombre de ejecutivo en la fila.
+    await expect(tarjeta).not.toContainText("Ejecutiva E2E Vencimientos");
+
+    await tarjeta.getByRole("link", { name: "Cliente Sintético Vence Pronto" }).click();
+    await expect(page).toHaveURL(new RegExp(`/clientes/${cercano}$`));
+    await expect(page.getByRole("heading", { name: "Cliente Sintético Vence Pronto" })).toBeVisible();
+  });
+
+  test("E-11b: el GERENTE ve los vencimientos de su cadena con el nombre del ejecutivo, y no los de un ejecutivo de otro gerente", async ({ page }) => {
+    const gerente = await crearUsuarioE2E({ correo: correoUnico("venc-gerente-b"), nombre: "Gerente E2E Vencimientos B", rol: "GERENTE" });
+    const ejecutivo = await crearUsuarioE2E({ correo: correoUnico("venc-cadena"), nombre: "Ejecutivo E2E Vencimientos Cadena", rol: "EJECUTIVO", jefeId: gerente.usuarioId, sinFactor: true });
+    const otroGerente = await crearUsuarioE2E({ correo: correoUnico("venc-gerente-c"), nombre: "Gerente E2E Vencimientos C", rol: "GERENTE", sinFactor: true });
+    const fuera = await crearUsuarioE2E({ correo: correoUnico("venc-fuera"), nombre: "Ejecutivo E2E Vencimientos Fuera", rol: "EJECUTIVO", jefeId: otroGerente.usuarioId, sinFactor: true });
+    const vence = enDias(10);
+    await crearClienteCarteraE2E({ ejecutivoId: ejecutivo.usuarioId, nombre: "Cliente Sintético De La Cadena", telefono: "5500000721", monto: "30000.00", fechaVencimiento: vence });
+    await crearClienteCarteraE2E({ ejecutivoId: fuera.usuarioId, nombre: "Cliente Sintético Fuera De Cadena", telefono: "5500000722", monto: "12000.00", fechaVencimiento: vence });
+
+    await entrar(page, gerente.correo, gerente.contrasena);
+    await page.goto("/");
+
+    const tarjeta = tarjetaVencimientos(page);
+    await expect(tarjeta).not.toContainText("Próximamente");
+    await expect(tarjeta).toContainText("Cliente Sintético De La Cadena");
+    await expect(tarjeta).toContainText("Ejecutivo E2E Vencimientos Cadena");
+    await expect(tarjeta).toContainText("$30,000.00");
+    await expect(tarjeta).toContainText(comoFecha(vence));
+    await expect(tarjeta).not.toContainText("Cliente Sintético Fuera De Cadena");
+    await expect(tarjeta).not.toContainText("Ejecutivo E2E Vencimientos Fuera");
+  });
+});

@@ -366,34 +366,62 @@ export function TarjetaCarteraTotal({ datos }: { readonly datos?: DatosCarteraTo
 // Vencimientos de los próximos 30 días ----------------------------------------
 
 export interface DatosVencimientos {
-  readonly filas: readonly { readonly id: string; readonly nombre: string; readonly monto: string; readonly fecha: string }[];
+  readonly filas: readonly {
+    readonly id: string;
+    /** Para enlazar a /clientes/[id]. */
+    readonly clienteId?: string;
+    readonly nombre: string;
+    readonly monto: string;
+    readonly fecha: string;
+    /** Solo para el gerente y el director: el ejecutivo dueño del cliente. */
+    readonly ejecutivo?: string;
+  }[];
 }
 
-export function TarjetaVencimientos({ datos }: { readonly datos?: DatosVencimientos }) {
+/**
+ * Vencimientos de cartera propia (tramo 5b). `dias` es el primer corte del
+ * parámetro cartera.cortes_vencimiento_dias: ningún número fijo aquí. Con
+ * `error`, el mensaje fijo de la app en lugar de las filas.
+ */
+export function TarjetaVencimientos({ datos, dias, error }: { readonly datos?: DatosVencimientos; readonly dias?: number; readonly error?: string }) {
+  const periodo = dias === undefined ? "próximos" : `de los próximos ${dias} días`;
   return (
     <TarjetaResumen
-      titulo="Vencimientos de los próximos 30 días"
+      titulo={`Vencimientos ${periodo}`}
       Icono={Hourglass}
       modulo="Se activa con el módulo de Cartera."
-      proximamente={datos === undefined}
+      proximamente={datos === undefined && error === undefined}
       esqueleto={<Lineas n={3} />}
     >
-      {datos !== undefined &&
+      {error !== undefined ? (
+        <p role="alert" className="text-hielo">
+          {error}
+        </p>
+      ) : (
+        datos !== undefined &&
         (datos.filas.length === 0 ? (
-          <p className="text-hielo">No hay vencimientos en los próximos 30 días.</p>
+          <p className="text-hielo">{dias === undefined ? "No hay vencimientos próximos." : `No hay vencimientos en los próximos ${dias} días.`}</p>
         ) : (
           <ul className="flex flex-col gap-3">
             {datos.filas.map((f) => (
               <li key={f.id} className="flex items-baseline justify-between gap-3 border-t border-hielo/10 pt-3 first:border-t-0 first:pt-0">
                 <span className="flex min-w-0 flex-col">
-                  <span className="font-bold">{f.nombre}</span>
+                  {f.clienteId === undefined ? (
+                    <span className="font-bold">{f.nombre}</span>
+                  ) : (
+                    <Link href={`/clientes/${f.clienteId}`} className="font-bold underline-offset-4 hover:underline">
+                      {f.nombre}
+                    </Link>
+                  )}
+                  {f.ejecutivo !== undefined && <span className="text-sm text-hielo">{f.ejecutivo}</span>}
                   <span className="text-sm text-hielo">Vence el {f.fecha}</span>
                 </span>
                 <span className="font-extrabold whitespace-nowrap">{f.monto}</span>
               </li>
             ))}
           </ul>
-        ))}
+        ))
+      )}
     </TarjetaResumen>
   );
 }

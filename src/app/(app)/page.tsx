@@ -5,8 +5,10 @@ import { envioDeLaSemana, semanaSiguiente } from "../../aplicacion/envio/envio";
 import type { EntradaEstadoEnvio } from "../../aplicacion/envio/planYProyeccion";
 import { puedeVerEnvioViernes } from "../../aplicacion/envio/vista";
 import { fechaIsoEnMexico } from "../../aplicacion/fecha";
-import { equipoVisible, puedeVerEquipoEnInicio, seccionEquipo, type SeccionEquipo as DatosSeccionEquipo } from "../../aplicacion/inicio/equipoSemana";
+import { ROLES_LECTURA_CADENA } from "../../aplicacion/carteraPropia/acceso";
+import { equipoVisible, puedeVerEquipoEnInicio, seccionEquipo, type PersonaConSucursal, type SeccionEquipo as DatosSeccionEquipo } from "../../aplicacion/inicio/equipoSemana";
 import { resumenInicio, type ResumenInicio } from "../../aplicacion/inicio/resumen";
+import { cadenaDe, datosVencimientosInicio, idsCarteraInicio } from "../../aplicacion/inicio/vencimientos";
 import {
   estadoTarjetaPlan,
   estadoTarjetaProyeccion,
@@ -27,12 +29,14 @@ import {
   TarjetaProyeccionSemana,
   TarjetaSeguimientos,
   TarjetaVencimientos,
+  type DatosVencimientos,
 } from "../../componentes/inicio/TarjetasResumen";
 import { Aviso } from "../../componentes/ui/Aviso";
 import { LineaFlecha } from "../../componentes/ui/LineaFlecha";
+import { listarInversionesVigentes, MENSAJE_ERROR_LECTURA_CARTERA } from "../../servidor/carteraPropia/lecturas";
 import { listarEquipoVisible } from "../../servidor/inicio/equipo";
 import { leerPlanesDelEquipo, leerProyeccionesDelEquipo } from "../../servidor/inicio/semanaEquipo";
-import { leerParametrosPipeline } from "../../servidor/parametros";
+import { leerParametrosCartera, leerParametrosPipeline } from "../../servidor/parametros";
 import { listarProspectos, MENSAJE_ERROR_LECTURA_PIPELINE } from "../../servidor/pipeline/consultas";
 import { leerVersionesPlan } from "../../servidor/planSemanal/plan";
 import { leerVersiones } from "../../servidor/planSemanal/proyeccion";
@@ -102,7 +106,11 @@ async function leerTarjetasPlan(usuarioId: string, ahora: Date): Promise<{ plan:
  * leen en bloque, una consulta para planes y otra para proyecciones (A8); si
  * una lectura falla, solo su parte muestra el mensaje fijo de la app.
  */
-async function leerSeccionEquipo(usuario: Awaited<ReturnType<typeof exigirUsuario>>, ahora: Date): Promise<DatosSeccionEquipo | null> {
+async function leerSeccionEquipo(
+  usuario: Awaited<ReturnType<typeof exigirUsuario>>,
+  ahora: Date,
+  equipo: (cliente: Awaited<ReturnType<typeof crearClienteServidor>>) => Promise<PersonaConSucursal[]>,
+): Promise<DatosSeccionEquipo | null> {
   if (!puedeVerEquipoEnInicio(usuario)) return null;
   const { lunes } = semanaDeInicio(ahora);
   let cliente: Awaited<ReturnType<typeof crearClienteServidor>>;
@@ -112,10 +120,48 @@ async function leerSeccionEquipo(usuario: Awaited<ReturnType<typeof exigirUsuari
     const fallo: PromiseRejectedResult = { status: "rejected", reason: err };
     return seccionEquipo({ yoId: usuario.id, rol: usuario.rol, personas: fallo, plan: fallo, proyeccion: fallo, ahora });
   }
-  const [personas] = await Promise.allSettled([listarEquipoVisible(cliente, usuario)]);
+  const [personas] = await Promise.allSettled([equipo(cliente)]);
   const ids = personas.status === "fulfilled" ? equipoVisible(usuario.id, personas.value).map((p) => p.id) : [];
   const [plan, proyeccion] = await Promise.allSettled([leerPlanesDelEquipo(cliente, ids, lunes), leerProyeccionesDelEquipo(cliente, ids, lunes)]);
   return seccionEquipo({ yoId: usuario.id, rol: usuario.rol, personas, plan, proyeccion, ahora });
+}
+
+/**
+ * Una sola lectura del equipo por página: la comparten la sección del equipo y
+ * la tarjeta de vencimientos.
+ */
+function equipoUnaVez(usuario: Awaited<ReturnType<typeof exigirUsuario>>) {
+  let lectura: Promise<PersonaConSucursal[]> | undefined;
+  return (cliente: Awaited<ReturnType<typeof crearClienteServidor>>) => (lectura ??= listarEquipoVisible(cliente, usuario));
+}
+
+/**
+ * Tarjeta de vencimientos (cartera propia, tramo 5b): el ejecutivo y el
+ * externo, sus clientes; el gerente y el director, su cadena de mando con el
+ * nombre del ejecutivo. Con la sesión del usuario; los días salen del primer
+ * corte del parámetro. Si algo falla, el mensaje fijo de la app.
+ */
+async function leerVencimientos(
+  usuario: Awaited<ReturnType<typeof exigirUsuario>>,
+  ahora: Date,
+  equipo: (cliente: Awaited<ReturnType<typeof crearClienteServidor>>) => Promise<PersonaConSucursal[]>,
+): Promise<{ readonly dias?: number; readonly datos?: DatosVencimientos; readonly error?: string }> {
+  try {
+    const parametros = await leerParametrosCartera();
+    if (!parametros.ok) return { error: MENSAJE_ERROR_LECTURA_CARTERA };
+    const cliente = await crearClienteServidor();
+    const cadena = ROLES_LECTURA_CADENA.includes(usuario.rol) ? cadenaDe(usuario.id, await equipo(cliente)) : [];
+    const { dias, filas } = datosVencimientosInicio({
+      yo: usuario,
+      equipo: cadena,
+      inversiones: await listarInversionesVigentes(cliente, idsCarteraInicio(usuario, cadena)),
+      hoy: fechaIsoEnMexico(ahora),
+      cortes: parametros.valor.cortesVencimientoDias,
+    });
+    return { dias, datos: { filas } };
+  } catch {
+    return { error: MENSAJE_ERROR_LECTURA_CARTERA };
+  }
 }
 
 export default async function Home() {
@@ -128,10 +174,12 @@ export default async function Home() {
   // Ejecutivo y el Externo no ven el equipo: leerSeccionEquipo no lee nada.
   // Decisión 2 (15/12/2026): Gerente y Director Regional no tienen plan propio;
   // en lugar de las tarjetas personales ven la sección de su equipo.
-  const [lectura, tarjetasPlan, equipo] = await Promise.all([
+  const leerEquipo = equipoUnaVez(usuario);
+  const [lectura, tarjetasPlan, equipo, vencimientos] = await Promise.all([
     leerResumen(usuario.id, ahora),
     puedeVerPlanEnInicio(usuario) ? leerTarjetasPlan(usuario.id, ahora) : Promise.resolve(null),
-    leerSeccionEquipo(usuario, ahora),
+    leerSeccionEquipo(usuario, ahora, leerEquipo),
+    leerVencimientos(usuario, ahora, leerEquipo),
   ]);
   const resumen = "resumen" in lectura ? lectura.resumen : null;
 
@@ -187,7 +235,7 @@ export default async function Home() {
           {/* Decisión 3 (15/12/2026): el externo no tiene Envío del viernes. */}
           {puedeVerEnvioViernes(usuario) && <TarjetaEnvioViernes datos={resumen?.envio} />}
           <TarjetaCarteraTotal />
-          <TarjetaVencimientos />
+          <TarjetaVencimientos datos={vencimientos.datos} dias={vencimientos.dias} error={vencimientos.error} />
           <TarjetaDocumentosPorVencer />
         </div>
       </section>
