@@ -38,6 +38,8 @@ describe("cada punto de entrada bajo src/app/(app) comprueba al usuario", () => 
     expect(paginas.length).toBeGreaterThan(0);
     expect(rutas.map(relativo).sort()).toEqual([
       "src/app/(app)/biblioteca/[id]/archivo/route.ts",
+      "src/app/(app)/biblioteca/[id]/version/[n]/archivo/route.ts",
+      "src/app/(app)/biblioteca/[id]/version/route.ts",
       "src/app/(app)/biblioteca/subir/route.ts",
       "src/app/(app)/comisiones/pdf/route.ts",
       "src/app/(app)/comisiones/reclutamiento/pdf/route.ts",
@@ -98,19 +100,39 @@ describe("cada punto de entrada bajo src/app/(app) comprueba al usuario", () => 
     expect(usan).toEqual([]);
   });
 
-  // Las 5 acciones de la Biblioteca (Sprint 7c suma las de carpetas): cada una
-  // repite host y usuario activo (pruebas de arriba) y además el rol.
-  it("src/app/(app)/biblioteca/acciones.ts exporta exactamente sus 5 acciones y cada una exige Director o Gerente", () => {
+  // Las 8 acciones de la Biblioteca (Sprint 7c suma las de carpetas; versiones y
+  // vigencias, las tres últimas): cada una repite host y usuario activo (pruebas
+  // de arriba) y además su rol, en ese orden y antes de crear el cliente.
+  // Director o Gerente: las 5 de antes y cambiarVencimiento. Solo el Director:
+  // marcarVisibilidad (decisión 12). Sin rol: historialDeVersiones, que lee el
+  // historial con la sesión del usuario y la RLS solo lo devuelve a quien ve el
+  // documento (decisión 2).
+  const ROL_DE_ACCION: Record<string, string | null> = {
+    agregarEnlace: "puedeAdministrar(",
+    archivar: "puedeAdministrar(",
+    archivarCarpeta: "puedeAdministrar(",
+    cambiarVencimiento: "puedeAdministrar(",
+    crearCarpeta: "puedeAdministrar(",
+    historialDeVersiones: null,
+    marcarVisibilidad: "puedeMarcarPublico(",
+    moverElemento: "puedeAdministrar(",
+  };
+  it("src/app/(app)/biblioteca/acciones.ts exporta exactamente sus 8 acciones y cada una exige su rol", () => {
     const funciones = funcionesExportadas(leer(path.join(RAIZ, "biblioteca", "acciones.ts")));
-    expect(funciones.map((f) => f.nombre).sort()).toEqual(["agregarEnlace", "archivar", "archivarCarpeta", "crearCarpeta", "moverElemento"]);
+    expect(funciones.map((f) => f.nombre).sort()).toEqual(Object.keys(ROL_DE_ACCION).sort());
     for (const { nombre, cuerpo } of funciones) {
       const host = cuerpo.indexOf("hostAutorizado(");
       const usuario = cuerpo.indexOf("await usuarioActual()");
-      const rol = cuerpo.indexOf("puedeAdministrar(");
       const cliente = cuerpo.indexOf("crearClienteServidor()");
-      expect(rol, nombre).toBeGreaterThan(usuario);
       expect(usuario, nombre).toBeGreaterThan(host);
-      expect(cliente, nombre).toBeGreaterThan(rol);
+      const marca = ROL_DE_ACCION[nombre];
+      if (marca === null) {
+        expect(cliente, nombre).toBeGreaterThan(usuario);
+      } else {
+        const rol = cuerpo.indexOf(marca);
+        expect(rol, nombre).toBeGreaterThan(usuario);
+        expect(cliente, nombre).toBeGreaterThan(rol);
+      }
     }
   });
 

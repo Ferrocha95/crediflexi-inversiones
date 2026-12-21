@@ -149,6 +149,19 @@ export const MENSAJES_BIBLIOTECA = {
     "El nombre de la carpeta parece incluir un dato bancario o de identidad (CLABE, RFC o CURP). Esta app no guarda datos bancarios ni de identidad: quítalo y vuelve a intentar.",
   noSeArchivoCarpeta: "No se archivó la carpeta: no existe, ya estaba archivada o no es de tu organización. Recarga la página.",
   noSeMovio: "No se movió: el elemento no existe, está archivado o no es de tu organización. Recarga la página.",
+  // Versiones y vigencias (C:\dev\informes\biblioteca_versiones_plan.md).
+  versionSoloArchivos: "Solo los archivos tienen versiones. Un enlace no recibe versiones nuevas.",
+  versionArchivado: "El documento está archivado: no recibe versiones nuevas. Si hace falta, súbelo de nuevo como documento.",
+  versionSinDecidirVigencia: "Elige si la fecha de vencimiento se conserva o se cambia antes de subir la versión.",
+  versionVigenciaNoGuardada: "La versión se subió, pero no se pudo cambiar la fecha de vencimiento. Cámbiala desde el documento.",
+  versionNoEncontrada: "No se encontró esa versión. Puede que el documento esté archivado o que no tengas acceso; recarga la página.",
+  nombreArchivoSensible:
+    "El nombre del archivo parece incluir un dato bancario o de identidad (CLABE, RFC o CURP). Esta app no los guarda: cámbiale el nombre al archivo y vuelve a subirlo.",
+  vigenciaPasada: "La fecha de vencimiento debe ser posterior a hoy. Elige una fecha futura o déjala vacía.",
+  vigenciaEnlace: "Un enlace no lleva fecha de vencimiento.",
+  noSeCambioVigencia: "No se cambió la fecha: el documento no existe, está archivado o no es de tu organización. Recarga la página.",
+  soloDirectorVisibilidad: "Solo el Director regional puede marcar un documento como público o interno.",
+  noSeCambioVisibilidad: "No se cambió la visibilidad: el documento no existe o no es de tu organización. Recarga la página.",
 } as const;
 
 // --- Nombres -----------------------------------------------------------------
@@ -332,7 +345,7 @@ export interface Metadatos {
   readonly categoria: Categoria;
 }
 
-export type CampoBiblioteca = "nombre" | "descripcion" | "categoria" | "enlace" | "archivo" | "confirmacion" | "carpeta";
+export type CampoBiblioteca = "nombre" | "descripcion" | "categoria" | "enlace" | "archivo" | "confirmacion" | "carpeta" | "vigencia" | "fecha";
 export type ErroresBiblioteca = Partial<Record<CampoBiblioteca, string>>;
 
 export type ResultadoMetadatos = { readonly ok: true; readonly valor: Metadatos } | { readonly ok: false; readonly errores: ErroresBiblioteca };
@@ -382,6 +395,9 @@ export function mensajeDeErrorBase(error: { code?: string; message?: string }): 
   // de los elementos.
   const carpeta = mensajeDeErrorCarpeta(texto);
   if (carpeta !== null) return { mensaje: carpeta, permisos: false, datos: true };
+  if (texto.includes("biblioteca_versiones_sin_datos_sensibles")) return { mensaje: MENSAJES_BIBLIOTECA.nombreArchivoSensible, permisos: false, datos: true };
+  if (texto.includes("posterior a hoy")) return { mensaje: MENSAJES_BIBLIOTECA.vigenciaPasada, permisos: false, datos: true };
+  if (texto.includes("biblioteca_vigencia_solo_archivos")) return { mensaje: MENSAJES_BIBLIOTECA.vigenciaEnlace, permisos: false, datos: true };
   if (texto.includes("biblioteca_sin_datos_sensibles")) return { mensaje: MENSAJES_BIBLIOTECA.datoSensibleBase, permisos: false, datos: true };
   if (texto.includes("biblioteca_enlace_https")) return { mensaje: MENSAJES_BIBLIOTECA.enlaceInvalido, permisos: false, datos: true };
   if (texto.includes("biblioteca_nombre")) return { mensaje: MENSAJES_BIBLIOTECA.nombreLargo, permisos: false, datos: true };
@@ -435,3 +451,6 @@ export function validarIdCarpeta(entrada: unknown): ResultadoIdCarpeta {
 
 /** Director regional o Gerente: los únicos que suben, agregan y archivan. */
 export const puedeAdministrar = (rol: string): boolean => rol === "DIRECTOR_REGIONAL" || rol === "GERENTE";
+
+/** Solo el Director regional marca un documento como público o interno (decisión 12 del 21/12/2026; la base lo exige igual). */
+export const puedeMarcarPublico = (rol: string): boolean => rol === "DIRECTOR_REGIONAL";

@@ -2,6 +2,7 @@ import "server-only";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { cargarBenchmark, type Benchmark } from "../aplicacion/benchmark";
+import { cargarParametrosBiblioteca, type ParametrosBiblioteca } from "../aplicacion/biblioteca/parametros";
 import { cargarParametrosCartera, type ParametrosCartera } from "../aplicacion/cartera/parametros";
 import { cargarRazonesSociales } from "../aplicacion/entidades";
 import { cargarRangoFechaInicio } from "../aplicacion/fechaInicio";
@@ -144,6 +145,13 @@ export async function leerParametrosCartera(ruta: string = RUTA_SEMILLA): Promis
   const json = await leerJson(ruta);
   if (!json.ok) return json;
   return cargarParametrosCartera(json.valor, nombreVisible(ruta));
+}
+
+/** Lee en cada llamada los parámetros de la Biblioteca (bloque biblioteca de la semilla). */
+export async function leerParametrosBiblioteca(ruta: string = RUTA_SEMILLA): Promise<ResultadoApp<ParametrosBiblioteca>> {
+  const json = await leerJson(ruta);
+  if (!json.ok) return json;
+  return cargarParametrosBiblioteca(json.valor, nombreVisible(ruta));
 }
 
 /** Lee en cada llamada los parámetros de la proyección del plan semanal (bloque plan_semanal de la semilla). */

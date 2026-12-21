@@ -429,34 +429,57 @@ export function TarjetaVencimientos({ datos, dias, error }: { readonly datos?: D
 // Documentos por vencer ------------------------------------------------------
 
 export interface DatosDocumentosPorVencer {
-  readonly filas: readonly { readonly id: string; readonly nombre: string; readonly vigencia: Vigencia; readonly fecha: string }[];
+  readonly filas: readonly {
+    readonly id: string;
+    readonly nombre: string;
+    readonly vigencia: Vigencia;
+    readonly fecha: string;
+    /** Enlace al documento en la Biblioteca; sin él, el nombre va sin enlace. */
+    readonly href?: string;
+  }[];
 }
 
-export function TarjetaDocumentosPorVencer({ datos }: { readonly datos?: DatosDocumentosPorVencer }) {
+/**
+ * Biblioteca, vigencias: los días son el primer corte del parámetro de
+ * Biblioteca y llegan por la prop; con error, el mensaje fijo de la app.
+ */
+export function TarjetaDocumentosPorVencer({ datos, dias, error }: { readonly datos?: DatosDocumentosPorVencer; readonly dias?: number; readonly error?: string }) {
   return (
     <TarjetaResumen
-      titulo="Documentos por vencer"
+      titulo={dias === undefined ? "Documentos por vencer" : `Documentos por vencer en los próximos ${dias} días`}
       Icono={FileClock}
       modulo="Se activa con el módulo de Biblioteca."
-      proximamente={datos === undefined}
+      proximamente={datos === undefined && error === undefined}
       esqueleto={<Lineas n={3} />}
     >
-      {datos !== undefined &&
+      {error !== undefined ? (
+        <p role="alert" className="text-hielo">
+          {error}
+        </p>
+      ) : (
+        datos !== undefined &&
         (datos.filas.length === 0 ? (
-          <p className="text-hielo">No hay documentos por vencer.</p>
+          <p className="text-hielo">{dias === undefined ? "No hay documentos por vencer." : `No hay documentos por vencer en los próximos ${dias} días.`}</p>
         ) : (
           <ul className="flex flex-col gap-3">
             {datos.filas.map((f) => (
               <li key={f.id} className="flex flex-col gap-1 border-t border-hielo/10 pt-3 first:border-t-0 first:pt-0">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-bold">{f.nombre}</span>
+                  {f.href === undefined ? (
+                    <span className="font-bold">{f.nombre}</span>
+                  ) : (
+                    <Link href={f.href} className="font-bold underline-offset-4 hover:underline">
+                      {f.nombre}
+                    </Link>
+                  )}
                   <InsigniaVigencia vigencia={f.vigencia} />
                 </div>
                 <span className="text-sm text-hielo">{f.fecha}</span>
               </li>
             ))}
           </ul>
-        ))}
+        ))
+      )}
     </TarjetaResumen>
   );
 }

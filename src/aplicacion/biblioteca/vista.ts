@@ -1,4 +1,6 @@
+import { fechaDeTextoIso } from "../fecha";
 import { CATEGORIAS, TIPOS, dominioDe, extensionDeRuta, type Categoria } from "./reglas";
+import { estadoVigencia } from "./vigencia";
 
 /**
  * De las filas que RLS devolvió a lo que muestra la pantalla de la
@@ -24,6 +26,11 @@ export interface FilaBiblioteca {
   readonly archivado_en: string | null;
   /** Subcarpeta de la misma sección, o null: Sin carpeta. */
   readonly carpeta_id: string | null;
+  /** Número de la versión vigente (la mayor); null en un ENLACE. */
+  readonly version_actual?: number | null;
+  /** AAAA-MM-DD; null: sin vigencia. Solo un ARCHIVO la lleva. */
+  readonly fecha_vencimiento?: string | null;
+  readonly visibilidad?: "INTERNO" | "PUBLICO";
 }
 
 /** Columnas de biblioteca_carpetas que lee la pantalla. */
@@ -58,6 +65,40 @@ export interface ElementoPantalla {
   readonly enlace: string | null;
   readonly dominio: string | null;
   readonly carpetaId: string | null;
+  /** "v3"; null en un ENLACE o si no llegó. */
+  readonly version: string | null;
+  /** Insignia de vigencia ya formateada; null sin fecha de vencimiento. Un vencido sigue en la lista con su aviso. */
+  readonly vigencia: VigenciaPantalla | null;
+  /** "Interno" o "Público". */
+  readonly visibilidad: string;
+  readonly publico: boolean;
+}
+
+export interface VigenciaPantalla {
+  readonly estado: "VENCIDO" | "POR_VENCER" | "VIGENTE";
+  readonly etiqueta: string;
+  /** DD/MM/AAAA. */
+  readonly fecha: string;
+}
+
+/** Hoy (AAAA-MM-DD, Ciudad de México) y los cortes del parámetro de Biblioteca. */
+export interface ContextoVigencia {
+  readonly hoy: string;
+  readonly cortes: readonly number[];
+}
+
+const ETIQUETA_VIGENCIA: Record<VigenciaPantalla["estado"], string> = {
+  VENCIDO: "Vencido",
+  POR_VENCER: "Por vencer",
+  VIGENTE: "Vigente",
+};
+
+/** Sin contexto (cortes) o sin fecha, no hay insignia. */
+export function vigenciaParaPantalla(fecha: string | null | undefined, contexto: ContextoVigencia | undefined): VigenciaPantalla | null {
+  if (fecha === null || fecha === undefined || contexto === undefined) return null;
+  const e = estadoVigencia(fecha, contexto.hoy, contexto.cortes);
+  if (e.estado === "SIN_VIGENCIA") return null;
+  return { estado: e.estado, etiqueta: ETIQUETA_VIGENCIA[e.estado], fecha: fechaDeTextoIso(fecha) };
 }
 
 /** Sin mayúsculas, sin acentos (ni diéresis ni tilde de la ñ) y con un solo espacio. */
@@ -86,7 +127,7 @@ export function tamanoEnTexto(bytes: number): string {
 
 const fechaCorta = new Intl.DateTimeFormat("es-MX", { day: "numeric", month: "short", year: "numeric", timeZone: "America/Mexico_City" });
 
-export function elementoParaPantalla(f: FilaBiblioteca, etiquetaEnlace = "Enlace"): ElementoPantalla {
+export function elementoParaPantalla(f: FilaBiblioteca, etiquetaEnlace = "Enlace", contexto?: ContextoVigencia): ElementoPantalla {
   const ext = f.ruta === null ? null : extensionDeRuta(f.ruta);
   const esEnlace = f.tipo === "ENLACE";
   return {
@@ -104,6 +145,10 @@ export function elementoParaPantalla(f: FilaBiblioteca, etiquetaEnlace = "Enlace
     enlace: esEnlace ? f.enlace : null,
     dominio: esEnlace && f.enlace !== null ? dominioDe(f.enlace) : null,
     carpetaId: f.carpeta_id,
+    version: esEnlace || f.version_actual === null || f.version_actual === undefined ? null : `v${f.version_actual}`,
+    vigencia: esEnlace ? null : vigenciaParaPantalla(f.fecha_vencimiento, contexto),
+    visibilidad: f.visibilidad === "PUBLICO" ? "Público" : "Interno",
+    publico: f.visibilidad === "PUBLICO",
   };
 }
 

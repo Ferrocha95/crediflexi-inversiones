@@ -1,9 +1,10 @@
 "use client";
 
-import { Archive, Download, ExternalLink, Eye, FileText, Folder, FolderArchive, FolderInput, FolderPlus, Inbox, Link2, Search, Upload } from "lucide-react";
+import { Archive, CalendarClock, Download, ExternalLink, Eye, FilePlus2, FileText, Folder, FolderArchive, FolderInput, FolderPlus, Globe, History, Inbox, Link2, Lock, Search, Upload } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition, type ReactNode } from "react";
 import type { Categoria } from "../../../aplicacion/biblioteca/reglas";
+import { TEXTOS_VERSIONES } from "../../../aplicacion/biblioteca/textosVersiones";
 import {
   agruparPorCategoriaYCarpeta,
   normalizarBusqueda,
@@ -21,11 +22,13 @@ import { Campo, Entrada } from "../../../componentes/ui/Campo";
 import { Dialogo } from "../../../componentes/ui/Dialogo";
 import { EstadoVacio } from "../../../componentes/ui/EstadoVacio";
 import { useNotificar } from "../../../componentes/ui/Notificaciones";
-import { archivar, archivarCarpeta } from "./acciones";
+import { InsigniaNivel, InsigniaVigencia, type Vigencia } from "../../../componentes/vistas/TarjetaDocumento";
+import { archivar, archivarCarpeta, marcarVisibilidad } from "./acciones";
 import { DialogoCarpeta } from "./DialogoCarpeta";
 import { DialogoEnlace } from "./DialogoEnlace";
 import { DialogoMover } from "./DialogoMover";
 import { DialogoSubir } from "./DialogoSubir";
+import { DialogoHistorial, DialogoVencimiento, DialogoVersion } from "./DialogoVersion";
 
 const BOTON_ELEMENTO =
   "inline-flex min-h-11 items-center gap-2 rounded-xl px-3 font-bold text-hielo transition-colors duration-150 hover:bg-hielo/10 focus-visible:bg-hielo/10 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent";
@@ -43,17 +46,33 @@ type Respuesta = { readonly ok: true } | { readonly ok: false; readonly mensaje:
  * agregan enlaces, crean y archivan carpetas, mueven elementos, archivan y ven
  * lo archivado. Un ejecutivo no ve esos botones (y el servidor y RLS tampoco
  * lo dejarían).
+ *
+ * Versiones y vigencias (C:\dev\informes\biblioteca_versiones_plan.md): cada
+ * archivo muestra su versión vigente, su insignia de vigencia (un vencido
+ * sigue en la lista con su aviso) y si es interno o público. Quien ve el
+ * documento abre su historial y descarga cualquier versión; Director y
+ * Gerente suben versiones y cambian la fecha de vencimiento; solo el Director
+ * regional lo marca como público o interno.
  */
+
+const VIGENCIA_INSIGNIA: Record<"VENCIDO" | "POR_VENCER" | "VIGENTE", Vigencia> = {
+  VENCIDO: "vencido",
+  POR_VENCER: "por vencer",
+  VIGENTE: "vigente",
+};
 export function Biblioteca({
   textos,
   elementos,
   carpetas,
   administra,
+  esDirector = false,
 }: {
   readonly textos: TextosBiblioteca;
   readonly elementos: readonly ElementoPantalla[];
   readonly carpetas: readonly CarpetaPantalla[];
   readonly administra: boolean;
+  /** Director regional: marca un documento como público o interno. */
+  readonly esDirector?: boolean;
 }) {
   const router = useRouter();
   const notificar = useNotificar();
@@ -65,6 +84,9 @@ export function Biblioteca({
   const [nuevaCarpetaEn, setNuevaCarpetaEn] = useState<Categoria | null>(null);
   const [carpetaPorArchivar, setCarpetaPorArchivar] = useState<CarpetaPantalla | null>(null);
   const [porMover, setPorMover] = useState<ElementoPantalla | null>(null);
+  const [nuevaVersionDe, setNuevaVersionDe] = useState<ElementoPantalla | null>(null);
+  const [historialDe, setHistorialDe] = useState<ElementoPantalla | null>(null);
+  const [vencimientoDe, setVencimientoDe] = useState<ElementoPantalla | null>(null);
   const [abiertos, setAbiertos] = useState<Readonly<Record<string, boolean>>>({});
   const [sesionExpirada, setSesionExpirada] = useState(false);
   const [ocupado, iniciar] = useTransition();
@@ -118,6 +140,10 @@ export function Biblioteca({
     confirmar(() => archivarCarpeta(carpeta.id), () => setCarpetaPorArchivar(null), textos.notificacionCarpetaArchivada, carpeta.nombre);
   }
 
+  function alternarVisibilidad(e: ElementoPantalla) {
+    confirmar(() => marcarVisibilidad({ id: e.id, publico: !e.publico }), () => {}, TEXTOS_VERSIONES.notificacionVisibilidad, e.nombre);
+  }
+
   const alGuardar = (titulo: string, cerrar: () => void) => {
     cerrar();
     notificar({ tono: "exito", titulo });
@@ -135,6 +161,11 @@ export function Biblioteca({
             puedeMover={!e.archivado && (e.carpetaId !== null || carpetasActivas.some((c) => c.categoria === e.categoria))}
             alArchivar={() => setPorArchivar(e)}
             alMover={() => setPorMover(e)}
+            alNuevaVersion={() => setNuevaVersionDe(e)}
+            alVerVersiones={() => setHistorialDe(e)}
+            alCambiarVencimiento={() => setVencimientoDe(e)}
+            alCambiarVisibilidad={esDirector && !e.archivado ? () => alternarVisibilidad(e) : undefined}
+            ocupado={ocupado}
           />
         </li>
       ))}
@@ -250,8 +281,26 @@ export function Biblioteca({
         })
       )}
 
+      <DialogoHistorial elemento={historialDe} textos={textos} alCerrar={() => setHistorialDe(null)} />
       {administra && (
         <>
+          <DialogoVersion
+            elemento={nuevaVersionDe}
+            textos={textos}
+            alCerrar={() => setNuevaVersionDe(null)}
+            alSubir={(aviso) => {
+              alGuardar(TEXTOS_VERSIONES.notificacionVersion, () => setNuevaVersionDe(null));
+              if (aviso !== undefined) notificar({ tono: "error", titulo: textos.tituloError, texto: aviso });
+            }}
+            alSesionExpirada={() => setSesionExpirada(true)}
+          />
+          <DialogoVencimiento
+            elemento={vencimientoDe}
+            textos={textos}
+            alCerrar={() => setVencimientoDe(null)}
+            alGuardar={() => alGuardar(TEXTOS_VERSIONES.notificacionVencimiento, () => setVencimientoDe(null))}
+            alSesionExpirada={() => setSesionExpirada(true)}
+          />
           <DialogoSubir
             abierto={dialogo === "subir"}
             carpetas={carpetasActivas}
@@ -435,6 +484,11 @@ function Tarjeta({
   puedeMover,
   alArchivar,
   alMover,
+  alNuevaVersion,
+  alVerVersiones,
+  alCambiarVencimiento,
+  alCambiarVisibilidad,
+  ocupado,
 }: {
   readonly elemento: ElementoPantalla;
   readonly textos: TextosBiblioteca;
@@ -442,10 +496,16 @@ function Tarjeta({
   readonly puedeMover: boolean;
   readonly alArchivar: () => void;
   readonly alMover: () => void;
+  readonly alNuevaVersion: () => void;
+  readonly alVerVersiones: () => void;
+  readonly alCambiarVencimiento: () => void;
+  /** Solo el Director regional, en un documento activo. */
+  readonly alCambiarVisibilidad?: () => void;
+  readonly ocupado: boolean;
 }) {
   const archivo = `/biblioteca/${e.id}/archivo`;
   return (
-    <article className="flex h-full flex-col gap-3 rounded-2xl border border-hielo/20 bg-marino/40 p-4">
+    <article id={`documento-${e.id}`} className="flex h-full scroll-mt-24 flex-col gap-3 rounded-2xl border border-hielo/20 bg-marino/40 p-4">
       <div className="flex items-start gap-3">
         <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-hielo/10 text-hielo">
           {e.esEnlace ? <Link2 aria-hidden="true" className="size-5" /> : <FileText aria-hidden="true" className="size-5" />}
@@ -453,8 +513,13 @@ function Tarjeta({
         <div className="flex min-w-0 flex-col gap-1">
           <h3 className="text-lg font-bold break-words text-blanco">{e.nombre}</h3>
           {e.descripcion !== "" && <p className="break-words whitespace-pre-line text-hielo">{e.descripcion}</p>}
+          <div className="flex flex-wrap items-center gap-2">
+            <InsigniaNivel nivel={e.publico ? "Público" : "Interno"} />
+            {e.vigencia !== null && <InsigniaVigencia vigencia={VIGENCIA_INSIGNIA[e.vigencia.estado]} />}
+          </div>
         </div>
       </div>
+      {e.vigencia?.estado === "VENCIDO" && <p className="text-sm font-semibold text-error-texto">{TEXTOS_VERSIONES.avisoVencido}</p>}
 
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
         <dt className="text-hielo-tenue">{textos.etiquetaTipo}</dt>
@@ -463,6 +528,18 @@ function Tarjeta({
           <>
             <dt className="text-hielo-tenue">{textos.etiquetaTamano}</dt>
             <dd className="text-blanco">{e.tamano}</dd>
+          </>
+        )}
+        {e.version !== null && (
+          <>
+            <dt className="text-hielo-tenue">{TEXTOS_VERSIONES.etiquetaVersion}</dt>
+            <dd className="text-blanco">{e.version}</dd>
+          </>
+        )}
+        {e.vigencia !== null && (
+          <>
+            <dt className="text-hielo-tenue">{TEXTOS_VERSIONES.etiquetaVencimiento}</dt>
+            <dd className="text-blanco">{e.vigencia.fecha}</dd>
           </>
         )}
         <dt className="text-hielo-tenue">{textos.etiquetaFecha}</dt>
@@ -505,6 +582,34 @@ function Tarjeta({
               <span className="sr-only"> {e.nombre}</span>
             </a>
           </>
+        )}
+        {!e.esEnlace && (
+          <button type="button" className={BOTON_ELEMENTO} onClick={alVerVersiones}>
+            <History aria-hidden="true" className="size-4" />
+            {TEXTOS_VERSIONES.versiones}
+            <span className="sr-only"> de {e.nombre}</span>
+          </button>
+        )}
+        {administra && !e.esEnlace && !e.archivado && (
+          <>
+            <button type="button" className={BOTON_ELEMENTO} onClick={alNuevaVersion}>
+              <FilePlus2 aria-hidden="true" className="size-4" />
+              {TEXTOS_VERSIONES.nuevaVersion}
+              <span className="sr-only"> de {e.nombre}</span>
+            </button>
+            <button type="button" className={BOTON_ELEMENTO} onClick={alCambiarVencimiento}>
+              <CalendarClock aria-hidden="true" className="size-4" />
+              {TEXTOS_VERSIONES.cambiarVencimiento}
+              <span className="sr-only"> {e.nombre}</span>
+            </button>
+          </>
+        )}
+        {alCambiarVisibilidad !== undefined && (
+          <button type="button" className={BOTON_ELEMENTO} onClick={alCambiarVisibilidad} disabled={ocupado}>
+            {e.publico ? <Lock aria-hidden="true" className="size-4" /> : <Globe aria-hidden="true" className="size-4" />}
+            {e.publico ? TEXTOS_VERSIONES.marcarInterno : TEXTOS_VERSIONES.marcarPublico}
+            <span className="sr-only"> {e.nombre}</span>
+          </button>
         )}
         {administra && puedeMover && (
           <button type="button" className={BOTON_ELEMENTO} onClick={alMover}>

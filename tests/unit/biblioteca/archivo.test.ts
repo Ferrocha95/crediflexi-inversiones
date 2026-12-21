@@ -23,6 +23,10 @@ vi.mock("../../../src/servidor/biblioteca/consultas", () => ({
     if (base.errorLeer) throw new Error("falla sintética");
     return base.elemento;
   },
+  // Versiones (BV-6): la descarga normal pide la versión vigente. Sin versiones
+  // registradas devuelve null y la ruta usa el archivo de la fila, el que
+  // verifican estas pruebas.
+  leerVersionVigente: async () => null,
   firmarDescarga: async (_c: unknown, ruta: string) => {
     base.firmadas.push(ruta);
     return base.firma;

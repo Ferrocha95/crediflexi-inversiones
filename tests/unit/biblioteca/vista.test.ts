@@ -83,6 +83,10 @@ describe("elementoParaPantalla", () => {
       enlace: null,
       dominio: null,
       carpetaId: null,
+      version: null,
+      vigencia: null,
+      visibilidad: "Interno",
+      publico: false,
     });
   });
 

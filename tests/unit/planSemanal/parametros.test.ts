@@ -6,7 +6,7 @@ import { cargarParametrosPlan, cargarParametrosProyeccion } from "../../../src/a
 // Rebanada 1: las opciones del % de cierre (0 a 100 de 10 en 10, el 0 válido) viven
 // en la semilla versionada (regla 4), bloque plan_semanal. Versión nueva: 0.9.5.
 // Rebanada 2 (decisiones de Fernando, 10/12/2026): las listas de ¿DÓNDE? y QUÉ y las
-// horas del plan (9:00 a 18:00, sin medias horas) también viven ahí. Versión 0.9.6.
+// horas del plan (9:00 a 18:00, sin medias horas) también viven ahí. Versión 0.9.7.
 
 vi.mock("server-only", () => ({}));
 const { leerParametrosPlan, leerParametrosProyeccion } = await import("../../../src/servidor/parametros");
@@ -19,8 +19,8 @@ const TAREAS = ["GESTION CARTERA", "CARTA INVITACION", "COMIDA", "LLAMADAS"];
 const HORAS = ["09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00", "17:00", "18:00"];
 
 describe("semilla: bloque plan_semanal", () => {
-  it("la semilla sube de versión (0.9.5 → 0.9.6, rebanada 2)", () => {
-    expect(semilla.version).toBe("0.9.6");
+  it("la semilla sube de versión (0.9.6 → 0.9.7, Biblioteca, versiones y vigencias)", () => {
+    expect(semilla.version).toBe("0.9.7");
   });
 
   it("trae las opciones del % de cierre y una nota de dónde salen", () => {

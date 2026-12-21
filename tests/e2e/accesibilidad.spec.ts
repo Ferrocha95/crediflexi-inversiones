@@ -283,12 +283,12 @@ test("máximo 4 capas con desenfoque por pantalla", async ({ page }) => {
 });
 
 test.describe("inicio", () => {
-  test("tres tarjetas en Próximamente, seis con datos reales, sin cifras de dinero, y los accesos a cotizador y nuevo prospecto funcionan", async ({ page }) => {
+  test("dos tarjetas en Próximamente, siete con datos reales, sin cifras de dinero, y los accesos a cotizador y nuevo prospecto funcionan", async ({ page }) => {
     await page.goto("/");
     const resumen = page.getByRole("region", { name: "Resumen" });
     const tarjetas = resumen.getByRole("region");
     await expect(tarjetas).toHaveCount(9);
-    const reales = ["Pipeline por estatus", "Seguimientos de hoy", "Envío del viernes", "Proyección de la semana", "Plan de hoy", "Vencimientos"];
+    const reales = ["Pipeline por estatus", "Seguimientos de hoy", "Envío del viernes", "Proyección de la semana", "Plan de hoy", "Vencimientos", "Documentos por vencer"];
     for (const t of await tarjetas.all()) {
       const titulo = (await t.getByRole("heading").textContent()) ?? "";
       // "Seguimientos de hoy" lleva el conteo en el título: "Seguimientos de hoy (0)".
@@ -300,6 +300,12 @@ test.describe("inicio", () => {
     const vencimientos = resumen.getByRole("region", { name: /^Vencimientos/ });
     await expect(vencimientos.getByRole("heading")).toHaveText(/^Vencimientos de los próximos \d+ días$/);
     await expect(vencimientos).toContainText(/No hay vencimientos en los próximos \d+ días\./);
+    // Biblioteca, versiones y vigencias: la tarjeta de documentos con datos; el
+    // título lleva los días del primer corte del parámetro de Biblioteca. No se
+    // exige el texto vacío: otras pruebas e2e crean documentos con vigencia en
+    // la misma organización y pueden correr al mismo tiempo.
+    const documentos = resumen.getByRole("region", { name: /^Documentos por vencer/ });
+    await expect(documentos.getByRole("heading")).toHaveText(/^Documentos por vencer en los próximos \d+ días$/);
     await expect(resumen).not.toContainText("$");
     await page.getByRole("link", { name: /Nueva cotización/ }).click();
     await expect(page).toHaveURL(/\/cotizador$/);

@@ -5,6 +5,7 @@ import { envioDeLaSemana, semanaSiguiente } from "../../aplicacion/envio/envio";
 import type { EntradaEstadoEnvio } from "../../aplicacion/envio/planYProyeccion";
 import { puedeVerEnvioViernes } from "../../aplicacion/envio/vista";
 import { fechaIsoEnMexico } from "../../aplicacion/fecha";
+import { documentosPorVencerInicio } from "../../aplicacion/biblioteca/alertas";
 import { ROLES_LECTURA_CADENA } from "../../aplicacion/carteraPropia/acceso";
 import { equipoVisible, puedeVerEquipoEnInicio, seccionEquipo, type PersonaConSucursal, type SeccionEquipo as DatosSeccionEquipo } from "../../aplicacion/inicio/equipoSemana";
 import { resumenInicio, type ResumenInicio } from "../../aplicacion/inicio/resumen";
@@ -29,14 +30,16 @@ import {
   TarjetaProyeccionSemana,
   TarjetaSeguimientos,
   TarjetaVencimientos,
+  type DatosDocumentosPorVencer,
   type DatosVencimientos,
 } from "../../componentes/inicio/TarjetasResumen";
 import { Aviso } from "../../componentes/ui/Aviso";
 import { LineaFlecha } from "../../componentes/ui/LineaFlecha";
+import { listarDocumentosConVigencia, MENSAJE_ERROR_LECTURA_DOCUMENTOS } from "../../servidor/biblioteca/vigencias";
 import { listarInversionesVigentes, MENSAJE_ERROR_LECTURA_CARTERA } from "../../servidor/carteraPropia/lecturas";
 import { listarEquipoVisible } from "../../servidor/inicio/equipo";
 import { leerPlanesDelEquipo, leerProyeccionesDelEquipo } from "../../servidor/inicio/semanaEquipo";
-import { leerParametrosCartera, leerParametrosPipeline } from "../../servidor/parametros";
+import { leerParametrosBiblioteca, leerParametrosCartera, leerParametrosPipeline } from "../../servidor/parametros";
 import { listarProspectos, MENSAJE_ERROR_LECTURA_PIPELINE } from "../../servidor/pipeline/consultas";
 import { leerVersionesPlan } from "../../servidor/planSemanal/plan";
 import { leerVersiones } from "../../servidor/planSemanal/proyeccion";
@@ -47,11 +50,12 @@ const ACCESO =
   "flex min-h-24 items-center gap-4 rounded-2xl p-5 text-left";
 
 /**
- * Inicio. Cinco tarjetas tienen datos reales, leídos con la sesión del usuario
+ * Inicio. Siete tarjetas tienen datos reales, leídos con la sesión del usuario
  * (RLS): pipeline por estatus, seguimientos de hoy y envío del viernes (Sprint
- * 2b, etapa E, armados por resumenInicio), y plan de hoy y proyección de la
- * semana (rebanada 5, armados por tarjetasPlan). Las otras cuatro siguen en
- * "Próximamente" y NO reciben datos. Los datos de ejemplo viven solo en /diseno.
+ * 2b, etapa E, armados por resumenInicio), plan de hoy y proyección de la
+ * semana (rebanada 5, armados por tarjetasPlan), vencimientos (cartera propia,
+ * tramo 5b) y documentos por vencer (Biblioteca, versiones y vigencias). Las
+ * otras dos siguen en "Próximamente" y NO reciben datos. Los datos de ejemplo viven solo en /diseno.
  */
 
 /** Versiones propias de plan y proyección de la semana del plan; si no se pueden leer, el archivo queda pendiente. */
@@ -164,6 +168,28 @@ async function leerVencimientos(
   }
 }
 
+/**
+ * Tarjeta «Documentos por vencer» (Biblioteca, versiones y vigencias): con la
+ * sesión del usuario, la RLS deja solo los documentos que puede ver; los días
+ * salen del primer corte del parámetro propio de Biblioteca. Si algo falla, el
+ * mensaje fijo de la app.
+ */
+async function leerDocumentosPorVencer(ahora: Date): Promise<{ readonly dias?: number; readonly datos?: DatosDocumentosPorVencer; readonly error?: string }> {
+  try {
+    const parametros = await leerParametrosBiblioteca();
+    if (!parametros.ok) return { error: MENSAJE_ERROR_LECTURA_DOCUMENTOS };
+    const cliente = await crearClienteServidor();
+    const { dias, filas } = documentosPorVencerInicio({
+      documentos: await listarDocumentosConVigencia(cliente),
+      hoy: fechaIsoEnMexico(ahora),
+      cortes: parametros.valor.cortesVigenciaDias,
+    });
+    return { dias, datos: { filas } };
+  } catch {
+    return { error: MENSAJE_ERROR_LECTURA_DOCUMENTOS };
+  }
+}
+
 export default async function Home() {
   // Cada página revisa al usuario: el layout no se vuelve a ejecutar al navegar.
   const usuario = await exigirUsuario();
@@ -175,11 +201,12 @@ export default async function Home() {
   // Decisión 2 (15/12/2026): Gerente y Director Regional no tienen plan propio;
   // en lugar de las tarjetas personales ven la sección de su equipo.
   const leerEquipo = equipoUnaVez(usuario);
-  const [lectura, tarjetasPlan, equipo, vencimientos] = await Promise.all([
+  const [lectura, tarjetasPlan, equipo, vencimientos, documentos] = await Promise.all([
     leerResumen(usuario.id, ahora),
     puedeVerPlanEnInicio(usuario) ? leerTarjetasPlan(usuario.id, ahora) : Promise.resolve(null),
     leerSeccionEquipo(usuario, ahora, leerEquipo),
     leerVencimientos(usuario, ahora, leerEquipo),
+    leerDocumentosPorVencer(ahora),
   ]);
   const resumen = "resumen" in lectura ? lectura.resumen : null;
 
@@ -236,7 +263,7 @@ export default async function Home() {
           {puedeVerEnvioViernes(usuario) && <TarjetaEnvioViernes datos={resumen?.envio} />}
           <TarjetaCarteraTotal />
           <TarjetaVencimientos datos={vencimientos.datos} dias={vencimientos.dias} error={vencimientos.error} />
-          <TarjetaDocumentosPorVencer />
+          <TarjetaDocumentosPorVencer datos={documentos.datos} dias={documentos.dias} error={documentos.error} />
         </div>
       </section>
 
