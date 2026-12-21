@@ -322,6 +322,8 @@ export async function crearElementoBibliotecaE2E(datos: {
   archivado?: boolean;
   /** Subcarpeta de la misma sección; sin ella, Sin carpeta. */
   carpetaId?: string;
+  /** Columnas extra de la fila (versiones y vigencias: fecha_vencimiento, visibilidad). */
+  extra?: Record<string, unknown>;
 }): Promise<string> {
   const org = await admin().from("organizaciones").select("id").eq("nombre", ORGANIZACION_E2E).single();
   if (org.error) falla("leer la organización E2E", org.error.message);
@@ -341,6 +343,7 @@ export async function crearElementoBibliotecaE2E(datos: {
   }
   if (datos.archivado) fila.archivado_en = new Date().toISOString();
   if (datos.carpetaId !== undefined) fila.carpeta_id = datos.carpetaId;
+  if (datos.extra !== undefined) Object.assign(fila, datos.extra);
   const { data, error } = await admin().from("biblioteca").insert(fila).select("id").single();
   if (error) falla(`crear el elemento ${datos.nombre}`, error.message);
   return data.id as string;

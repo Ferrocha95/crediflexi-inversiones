@@ -45,19 +45,20 @@ describe("página de inicio (/): ningún dato inventado", () => {
 
   // Sprint 2b, etapa E: pipeline por estatus, seguimientos de hoy y envío del
   // viernes; rebanada 5: proyección de la semana y plan de hoy; tramo 5b de
-  // cartera propia: vencimientos. Las otras tres siguen en "Próximamente".
-  const CON_DATOS = ["TarjetaPipelineEstatus", "TarjetaSeguimientos", "TarjetaEnvioViernes", "TarjetaProyeccionSemana", "TarjetaPlanHoy", "TarjetaVencimientos"];
+  // cartera propia: vencimientos; Biblioteca: documentos por vencer. Las otras
+  // dos siguen en "Próximamente".
+  const CON_DATOS = ["TarjetaPipelineEstatus", "TarjetaSeguimientos", "TarjetaEnvioViernes", "TarjetaProyeccionSemana", "TarjetaPlanHoy", "TarjetaVencimientos", "TarjetaDocumentosPorVencer"];
 
-  it("solo las seis tarjetas reales reciben datos; las tres del pipeline salen de resumenInicio", () => {
+  it("solo las siete tarjetas reales reciben datos; las tres del pipeline salen de resumenInicio", () => {
     expect([...pagina.matchAll(/<(Tarjeta\w+) datos=/g)].map((m) => m[1]).sort()).toEqual([...CON_DATOS].sort());
     expect(pagina).toMatch(/resumenInicio\(/);
   });
 
-  it("las otras tres tarjetas van sin datos", () => {
+  it("las otras dos tarjetas van sin datos", () => {
     const sinDatos = Object.keys(TARJETAS).filter((n) => !CON_DATOS.includes(n));
-    expect(sinDatos).toHaveLength(3);
+    expect(sinDatos).toHaveLength(2);
     for (const nombre of sinDatos) expect(pagina).toContain(`<${nombre} />`);
-    expect(pagina.match(/<Tarjeta\w+ \/>/g)).toHaveLength(3);
+    expect(pagina.match(/<Tarjeta\w+ \/>/g)).toHaveLength(2);
   });
 
   it("los accesos a nueva cotización y a nuevo prospecto están activos", () => {
