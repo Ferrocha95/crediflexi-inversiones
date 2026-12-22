@@ -24,6 +24,12 @@ export const MENSAJES_INVERSION = {
   fechaDeposito: "La fecha del depósito no es válida. Escríbela como AAAA-MM-DD y con un día que exista, o déjala vacía si aún no entra.",
 } as const;
 
+/** Folio de la cartera propia (decisión h, P-1): en la base es el número; en pantalla, CAR- y 6 dígitos. */
+export const MENSAJES_FOLIO = {
+  formato: "El folio no es válido: debe ser solo el número que asignó la base. Recarga la página; si sigue igual, avisa a quien administra el sistema.",
+  lectura: "El folio no es válido. Escríbelo como CAR- seguido de al menos 6 dígitos, por ejemplo CAR-000017.",
+} as const;
+
 const NOMBRE_DATO: Record<DatoSensible, { readonly articulo: string; readonly pronombre: string }> = {
   CLABE: { articulo: "una CLABE", pronombre: "quítala" },
   CURP: { articulo: "una CURP", pronombre: "quítala" },

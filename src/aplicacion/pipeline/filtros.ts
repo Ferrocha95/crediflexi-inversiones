@@ -21,6 +21,11 @@ export interface ProspectoFila {
   /** AAAA-MM-DD o null. */
   readonly seguimiento: string | null;
   readonly archivadoEn: string | null;
+  /**
+   * Instante en que pasó a cliente (decisión h), o null. Opcional por ahora
+   * (decisión D-3 del 21/12/2026): sin valor cuenta como no convertido.
+   */
+  readonly convertidoEn?: string | null;
 }
 
 export interface Filtros {
