@@ -67,3 +67,21 @@ describe("avisosProspecto: teléfono repetido", () => {
     expect(avisos("2025-01-01", "5500000001")).toHaveLength(2);
   });
 });
+
+// Decisión h, V-3b (plan C:\dev\informes\cartera_propia_tramo7_v3b_plan.md,
+// decisión f del 22/12/2026): en el alta y la edición manuales, un teléfono
+// que coincide con un prospecto que ya es cliente da un aviso que no bloquea.
+// El campo convertidos del contexto es opcional; sin él no hay aviso.
+describe("avisosProspecto: teléfono de un prospecto que ya es cliente (V-3b)", () => {
+  const convertidos = [{ id: "c-1", nombre: "Prospecto Sintético Convertido", contacto: "5500000003" }];
+
+  it("avisa sin bloquear y sin datos del cliente", () => {
+    const r = avisosProspecto({ seguimiento: null, contacto: "5500000003" }, { hoy: HOY, activos, convertidos, diasAvisoSeguimiento: 60 });
+    expect(r).toEqual(["El teléfono 55 0000 0003 coincide con un prospecto que ya es cliente. Puedes guardar de todos modos."]);
+    expect(r.join(" ")).not.toContain("Prospecto Sintético Convertido");
+  });
+
+  it("control: sin convertidos en el contexto no hay aviso", () => {
+    expect(avisos(null, "5500000003")).toEqual([]);
+  });
+});

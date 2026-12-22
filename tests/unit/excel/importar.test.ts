@@ -10,6 +10,7 @@ const CTX: ContextoImportacion = {
   hoy: "2026-10-07", diasAvisoSeguimiento: 60,
   usuario: { nombre: "Ejecutiva Sintética" },
   activos: [{ id: "a-1", nombre: "Prospecto Sintético Activo", contacto: "5500000001" }],
+  convertidos: [],
 };
 
 const fecha = (iso: string) => new Date(`${iso}T00:00:00Z`);
@@ -177,5 +178,46 @@ describe("ida y vuelta: exportar e importar el resultado", () => {
         seguimiento: p.seguimiento ?? "",
       })),
     );
+  });
+});
+
+// Decisión h, V-3b (plan C:\dev\informes\cartera_propia_tramo7_v3b_plan.md,
+// decisiones a, b y g del 22/12/2026): una fila cuyo teléfono coincide con un
+// prospecto que ya es cliente se rechaza en la vista previa y no se importa.
+// El motivo lleva el teléfono, sin datos del cliente.
+describe("analizarArchivo: teléfono de un prospecto que ya es cliente (V-3b)", () => {
+  const CON_CONVERTIDO: ContextoImportacion = {
+    ...CTX,
+    convertidos: [{ id: "c-1", nombre: "Prospecto Sintético Convertido", contacto: "5500000003" }],
+  };
+  const MOTIVO = "El teléfono 55 0000 0003 coincide con un prospecto que ya es cliente; no se puede importar de nuevo.";
+
+  it("la fila se rechaza con el motivo, sin avisos ni datos para importar", async () => {
+    const r = await analizarArchivo(
+      await libroSintetico([
+        ["Prospecto Sintético Nuevo", "5500000004", "", "INTERESADO", "", ""],
+        ["Prospecto Sintético Repetido", "55 0000 0003", "", "INTERESADO", "", ""],
+      ]),
+      "pipeline.xlsx",
+      CON_CONVERTIDO,
+    );
+    if (!r.ok) throw new Error(`Se esperaba un análisis correcto: ${r.mensaje}`);
+    const [nueva, repetida] = r.filas;
+    expect(nueva.estado).toBe("importable");
+    expect(repetida.estado).toBe("rechazada");
+    expect(repetida.motivo).toBe(MOTIVO);
+    expect(repetida.avisos).toEqual([]);
+    expect(repetida.datos).toBeNull();
+    expect(repetida.motivo).not.toContain("Prospecto Sintético Convertido");
+  });
+
+  it("el conteo la cuenta como rechazada", async () => {
+    const r = await analizarArchivo(
+      await libroSintetico([["Prospecto Sintético Repetido", 5500000003, "", "INTERESADO", "", ""]]),
+      "pipeline.xlsx",
+      CON_CONVERTIDO,
+    );
+    if (!r.ok) throw new Error(`Se esperaba un análisis correcto: ${r.mensaje}`);
+    expect(r.conteo).toMatchObject({ importables: 0, conAviso: 0, rechazadas: 1 });
   });
 });

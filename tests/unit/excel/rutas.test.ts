@@ -190,3 +190,25 @@ describe("POST /pipeline/importar", () => {
     expect(await error(r)).toBe(MENSAJES_ARCHIVO.noXlsx);
   });
 });
+
+// Decisión h, V-3b (plan C:\dev\informes\cartera_propia_tramo7_v3b_plan.md,
+// decisiones a, b y c del 22/12/2026): la ruta lee también los convertidos que
+// la sesión puede ver y la vista previa rechaza la fila cuyo teléfono coincide
+// con uno. El doble de listarProspectos de este archivo devuelve la misma
+// lista para cualquier opción: aquí esa lista es un prospecto convertido, y se
+// cuenta que la ruta haga dos lecturas (activos y convertidos).
+describe("POST /pipeline/importar: teléfono de un prospecto que ya es cliente (V-3b)", () => {
+  it("lee activos y convertidos, y rechaza la fila con el motivo, sin datos del cliente", async () => {
+    datos.prospectos = [
+      prospecto({ id: "c-1", ejecutivoId: EJECUTIVO.id, nombre: "Prospecto Sintético Convertido", contacto: "5500000003", convertidoEn: "2026-12-21T16:00:00Z" }),
+    ];
+    const bytes = await libroSintetico([["Prospecto Sintético Repetido", "5500000003", "", "INTERESADO", "", ""]]);
+    const r = await pedirImportacion(flujo(bytes), { contentLength: String(bytes.length) });
+    expect(r.status).toBe(200);
+    expect(datos.llamadas).toBe(2);
+    const cuerpo = (await r.json()) as { ok: boolean; filas: { estado: string; motivo: string | null }[] };
+    expect(cuerpo.filas.map((f) => f.estado)).toEqual(["rechazada"]);
+    expect(cuerpo.filas[0].motivo).toBe("El teléfono 55 0000 0003 coincide con un prospecto que ya es cliente; no se puede importar de nuevo.");
+    expect(JSON.stringify(cuerpo)).not.toContain("Prospecto Sintético Convertido");
+  });
+});

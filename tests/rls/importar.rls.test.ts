@@ -116,3 +116,53 @@ describe("confirmarImportacion contra Supabase local", () => {
     expect(await prospectosDe(ejecutivo)).toEqual([]);
   });
 });
+
+// Decisión h, V-3b (plan C:\dev\informes\cartera_propia_tramo7_v3b_plan.md,
+// decisiones a, b y c del 22/12/2026): con un prospecto convertido de verdad
+// (pasar_prospecto_a_cliente), confirmarImportacion no inserta una fila con su
+// teléfono ni ninguna otra del lote, e indica la fila sin datos del cliente.
+// El cliente creado por la conversión se borra aquí mismo (prospectos antes
+// que clientes: prospectos.cliente_id es «on delete restrict»), antes de la
+// limpieza común de este archivo.
+describe("confirmarImportacion: teléfono de un prospecto que ya es cliente (V-3b)", () => {
+  async function borrarConversion(u: UsuarioCreado): Promise<void> {
+    const prospectos = await admin.from("prospectos").delete().eq("ejecutivo_id", u.id);
+    if (prospectos.error) throw new Error(`No se pudieron borrar los prospectos de prueba: ${prospectos.error.message}`);
+    const clientes = await admin.from("cartera_clientes").select("id").eq("ejecutivo_id", u.id);
+    if (clientes.error) throw new Error(`No se pudieron leer los clientes de prueba: ${clientes.error.message}`);
+    const ids = clientes.data.map((c) => c.id as string);
+    if (ids.length === 0) return;
+    for (const [tabla, columna] of [
+      ["cartera_historial_ejecutivo", "cliente_id"],
+      ["cartera_inversiones", "cliente_id"],
+      ["cartera_clientes", "id"],
+    ] as const) {
+      const { error } = await admin.from(tabla).delete().in(columna, ids);
+      if (error) throw new Error(`No se pudo borrar ${tabla} de prueba: ${error.message}`);
+    }
+  }
+
+  it("no inserta ninguna fila del lote e indica cuál coincide, sin datos del cliente", async () => {
+    try {
+      const sesion = await como(ejecutivo);
+      const convertido = await reg.crearProspecto({ ejecutivoId: ejecutivo.id, contacto: "5500000499" });
+      const conversion = await sesion.rpc("pasar_prospecto_a_cliente", {
+        p_prospecto: convertido,
+        p_monto: "1000.00",
+        p_fecha_vencimiento: "2027-06-30",
+        p_fecha_deposito: null,
+      });
+      if (conversion.error) throw new Error(`Preparación: no se pudo convertir el prospecto de prueba: ${conversion.error.message}`);
+
+      const r = await confirmarImportacion([fila(4), fila(5, { contacto: "5500000499" })]);
+      expect(r).toEqual({
+        ok: false,
+        mensaje: "No se importó ningún prospecto: la fila 5 coincide con un prospecto que ya es cliente; no se puede importar de nuevo.",
+        filas: [5],
+      });
+      expect((await prospectosDe(ejecutivo)).map((p) => p.id)).toEqual([convertido]);
+    } finally {
+      await borrarConversion(ejecutivo);
+    }
+  });
+});
