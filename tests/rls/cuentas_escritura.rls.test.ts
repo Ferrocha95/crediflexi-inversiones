@@ -879,10 +879,12 @@ describe("Catálogo de R4", () => {
     "cambiar_a_externo",
     "cambiar_patrocinador",
     "cerrar_solicitud_director",
+    "crear_cliente_con_inversion",
     "desactivar_cuenta",
     "enviar_plan",
     "enviar_proyeccion",
     "modificar_cuenta",
+    "pasar_prospecto_a_cliente",
     "puede_cancelar_invitacion",
     "puede_reenviar_invitacion",
     "reactivar_cuenta",
@@ -892,7 +894,7 @@ describe("Catálogo de R4", () => {
     "validar_alta_cuenta",
   ];
 
-  it("las funciones de escritura de public son security definer, con search_path vacío; execute para authenticated y no para anon ni public", () => {
+  it("las funciones de escritura de public son security definer, salvo crear_cliente_con_inversion, con search_path vacío; execute para authenticated y no para anon ni public", () => {
     const filas = consultarCatalogo(`
       select p.proname, p.prosecdef, array_to_string(p.proconfig, ','),
              has_function_privilege('authenticated', p.oid, 'execute'),
@@ -902,7 +904,12 @@ describe("Catálogo de R4", () => {
       where n.nspname = 'public' and p.prorettype <> 'trigger'::regtype
       order by p.proname`);
     expect(filas.map((f) => f[0])).toEqual(FUNCIONES);
-    for (const f of filas) expect(f).toEqual([f[0], "t", 'search_path=""', "t", "f", "f"]);
+    // Excepción documentada (decisión de Fernando, 17/12/2026; igual que scripts/mutacion.mjs):
+    // crear_cliente_con_inversion es security invoker a propósito, para que la RLS se aplique a
+    // quien llama. Pendiente de revisión por quien escribió la migración antes de producción.
+    // Las demás son security definer.
+    const INVOKER = ["crear_cliente_con_inversion"];
+    for (const f of filas) expect(f).toEqual([f[0], INVOKER.includes(f[0]) ? "f" : "t", 'search_path=""', "t", "f", "f"]);
   });
 
   it("authenticated sigue sin insert, update ni delete en las tablas de cuentas", () => {
