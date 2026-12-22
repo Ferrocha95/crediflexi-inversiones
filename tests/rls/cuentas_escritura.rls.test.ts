@@ -879,6 +879,7 @@ describe("Catálogo de R4", () => {
     "cambiar_a_externo",
     "cambiar_patrocinador",
     "cerrar_solicitud_director",
+    "cliente_tiene_origen",
     "crear_cliente_con_inversion",
     "desactivar_cuenta",
     "enviar_plan",

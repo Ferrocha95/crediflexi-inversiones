@@ -175,15 +175,15 @@ describe("estado normal al esquema actual: 24 migraciones (P1; rebanada 7, tramo
 
   it("excepciones: en las migraciones, las únicas funciones de public (sin las de trigger) que no son security definer son las de la lista", () => {
     const noTrigger = [...funcionesDePublic()].filter(([, f]) => !f.trigger);
-    expect(noTrigger).toHaveLength(17);
+    expect(noTrigger).toHaveLength(18);
     const sinDefiner = noTrigger.filter(([, f]) => !f.definer).map(([n]) => n).sort();
     expect(sinDefiner).toEqual([...EXCEPCIONES_SECURITY_INVOKER].sort());
     for (const n of EXCEPCIONES_SECURITY_INVOKER) expect(noTrigger.find(([x]) => x === n)?.[1].invoker, `${n} es security invoker explícito`).toBe(true);
   });
 
-  it("17 funciones de public (sin las de trigger): todas security definer salvo las excepciones, y sin execute para anon", () => {
+  it("18 funciones de public (sin las de trigger): todas security definer salvo las excepciones, y sin execute para anon", () => {
     const sql = comprobacion("escritura de cuentas y funciones de public");
-    expect(sql).toContain("select count(*) = 17");
+    expect(sql).toContain("select count(*) = 18");
     for (const n of EXCEPCIONES_SECURITY_INVOKER) expect(sql, `la comprobación exime a ${n} de security definer`).toContain(`'${n}'`);
   });
 
