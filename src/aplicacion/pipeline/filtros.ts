@@ -3,7 +3,7 @@ import { semanaDe } from "./semana";
 
 /**
  * Filtros del pipeline. Viven en la URL
- * (?estatus=&q=&vencido=1&ejecutivo=&semana=AAAA-MM-DD&archivados=1) y se
+ * (?estatus=&q=&vencido=1&ejecutivo=&semana=AAAA-MM-DD&archivados=1&convertidos=1) y se
  * aplican en la app sobre las filas que el usuario ya puede ver (RLS decide
  * cuáles): la búsqueda no va a SQL.
  */
@@ -36,6 +36,11 @@ export interface Filtros {
   /** Lunes de la semana elegida (solo cambia el encabezado del Excel), o null = la actual. */
   readonly semana: string | null;
   readonly archivados: boolean;
+  /**
+   * Solo los prospectos convertidos en cliente (decisión h). Manda sobre
+   * archivados: con los dos, se muestran solo los convertidos.
+   */
+  readonly convertidos: boolean;
   /** Abre el diálogo de alta al cargar (acceso "Nuevo prospecto" del Inicio). */
   readonly nuevo: boolean;
 }
@@ -61,6 +66,7 @@ export function leerFiltros(params: ParametrosUrl): Filtros {
     ejecutivo: ejecutivo !== undefined && RE_UUID.test(ejecutivo) ? ejecutivo : null,
     semana: iso !== null && esFechaReal(Number(iso[1]), Number(iso[2]), Number(iso[3])) ? semanaDe(semana!).lunes : null,
     archivados: uno(params.archivados) === "1",
+    convertidos: uno(params.convertidos) === "1",
     nuevo: uno(params.nuevo) === "1",
   };
 }
@@ -75,11 +81,19 @@ export function esVencido(fila: Pick<ProspectoFila, "seguimiento" | "archivadoEn
   return fila.archivadoEn === null && fila.seguimiento !== null && fila.seguimiento < hoy;
 }
 
-/** Aplica estatus, búsqueda por nombre, vencidos y ejecutivo. No filtra por semana. */
+/** Un prospecto ya pasó a cliente. Sin valor (undefined) cuenta como no convertido. */
+const esConvertido = (fila: Pick<ProspectoFila, "convertidoEn">): boolean => fila.convertidoEn != null;
+
+/**
+ * Aplica convertidos, estatus, búsqueda por nombre, vencidos y ejecutivo. No
+ * filtra por semana. Con convertidos deja solo los convertidos; sin él, los
+ * excluye. No mira archivados: con los dos, mandan los convertidos.
+ */
 export function aplicarFiltros(filas: readonly ProspectoFila[], f: Filtros, hoy: string): ProspectoFila[] {
   const q = textoDeBusqueda(f.q);
   return filas.filter(
     (p) =>
+      esConvertido(p) === f.convertidos &&
       (f.estatus === null || p.estatus === f.estatus) &&
       (f.ejecutivo === null || p.ejecutivoId === f.ejecutivo) &&
       (!f.vencido || esVencido(p, hoy)) &&
@@ -89,10 +103,16 @@ export function aplicarFiltros(filas: readonly ProspectoFila[], f: Filtros, hoy:
 
 export type Conteo = Record<Estatus, number> & { readonly total: number };
 
-export function contarPorEstatus(filas: readonly Pick<ProspectoFila, "estatus">[]): Conteo {
+/** Cuenta por estatus sin los convertidos, que tampoco entran en el total. */
+export function contarPorEstatus(filas: readonly Pick<ProspectoFila, "estatus" | "convertidoEn">[]): Conteo {
   const c = { INTERESADO: 0, INTERMITENTE: 0, NO_INTERESADO: 0 };
-  for (const f of filas) c[f.estatus] += 1;
-  return { ...c, total: filas.length };
+  let total = 0;
+  for (const f of filas) {
+    if (esConvertido(f)) continue;
+    c[f.estatus] += 1;
+    total += 1;
+  }
+  return { ...c, total };
 }
 
 /** URL de /pipeline con los filtros dados más los cambios. Nunca lleva nuevo=1. */
@@ -105,6 +125,7 @@ export function hrefPipeline(f: Filtros, cambios: Partial<Omit<Filtros, "nuevo">
   if (g.ejecutivo !== null) p.set("ejecutivo", g.ejecutivo);
   if (g.semana !== null) p.set("semana", g.semana);
   if (g.archivados) p.set("archivados", "1");
+  if (g.convertidos) p.set("convertidos", "1");
   const consulta = p.toString().replace(/\+/g, "%20");
   return consulta === "" ? "/pipeline" : `/pipeline?${consulta}`;
 }

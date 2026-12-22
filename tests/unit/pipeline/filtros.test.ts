@@ -35,13 +35,13 @@ const SIN_FILTROS = leerFiltros({});
 
 describe("leerFiltros", () => {
   it("sin parámetros", () => {
-    expect(SIN_FILTROS).toEqual({ estatus: null, q: "", vencido: false, ejecutivo: null, semana: null, archivados: false, nuevo: false });
+    expect(SIN_FILTROS).toEqual({ estatus: null, q: "", vencido: false, ejecutivo: null, semana: null, archivados: false, convertidos: false, nuevo: false });
   });
 
   it("lee todos los parámetros; la semana se lleva a su lunes", () => {
     expect(
       leerFiltros({ estatus: "NO_INTERESADO", q: "  josé ", vencido: "1", ejecutivo: UUID, semana: "2026-10-01", archivados: "1", nuevo: "1" }),
-    ).toEqual({ estatus: "NO_INTERESADO", q: "josé", vencido: true, ejecutivo: UUID, semana: "2026-09-28", archivados: true, nuevo: true });
+    ).toEqual({ estatus: "NO_INTERESADO", q: "josé", vencido: true, ejecutivo: UUID, semana: "2026-09-28", archivados: true, convertidos: false, nuevo: true });
   });
 
   it("ignora lo que no es válido", () => {
@@ -132,19 +132,18 @@ describe("hrefPipeline", () => {
 
 // Decisión h, UC-7 (plan C:\dev\informes\cartera_propia_tramo7_plan.md §2.3, P-2):
 // el convertido sale de los activos y de los conteos, y se ve con el filtro
-// «Convertidos» (?convertidos=1). ProspectoFila todavía no tiene convertidoEn:
-// el ejemplo convertido se tipa aparte, sin tocar ProspectoFila, fila() ni FILAS.
-type ProspectoConConversion = ProspectoFila & { convertidoEn: string | null };
+// «Convertidos» (?convertidos=1). ProspectoFila tiene convertidoEn (opcional,
+// decisión D-3) y Filtros tiene convertidos: el ejemplo se tipa como ProspectoFila.
 
 describe("UC-7: prospectos convertidos", () => {
-  const convertido: ProspectoConConversion = {
+  const convertido: ProspectoFila = {
     ...fila({ id: "4", nombre: "Convertido Sintético", estatus: "INTERESADO" }),
     convertidoEn: "2026-12-21T16:00:00Z",
   };
   it("UC-7: no cuentan en contarPorEstatus, el filtro ?convertidos=1 se lee y se conserva, y los activos no los incluyen", () => {
     expect(contarPorEstatus([...FILAS, convertido])).toEqual({ INTERESADO: 1, INTERMITENTE: 1, NO_INTERESADO: 1, total: 3 });
-    expect((leerFiltros({ convertidos: "1" }) as unknown as { convertidos: boolean }).convertidos).toBe(true);
-    expect((SIN_FILTROS as unknown as { convertidos: boolean }).convertidos).toBe(false);
+    expect(leerFiltros({ convertidos: "1" }).convertidos).toBe(true);
+    expect(SIN_FILTROS.convertidos).toBe(false);
     expect(hrefPipeline(leerFiltros({ convertidos: "1" }), {})).toContain("convertidos=1");
     expect(aplicarFiltros([...FILAS, convertido], SIN_FILTROS, HOY).map((f) => f.id)).not.toContain("4");
     expect(aplicarFiltros([...FILAS, convertido], leerFiltros({ convertidos: "1" }), HOY).map((f) => f.id)).toEqual(["4"]);

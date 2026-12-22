@@ -104,6 +104,7 @@ export async function listarProspectosElegibles(cliente: SupabaseClient, ejecuti
     .select("id, nombre")
     .eq("ejecutivo_id", ejecutivoId)
     .is("archivado_en", null)
+    .is("convertido_en", null)
     .order("nombre", { ascending: true });
   if (error) throw new Error(MENSAJE_ERROR_LECTURA_PROYECCION);
   return data as ProspectoElegible[];

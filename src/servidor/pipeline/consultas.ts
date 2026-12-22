@@ -17,7 +17,7 @@ export const MENSAJE_ERROR_LECTURA_PIPELINE =
 export const EJECUTIVO_SIN_NOMBRE = "Sin nombre";
 
 const COLUMNAS =
-  "id, ejecutivo_id, nombre, contacto, comentarios, estatus, seguimiento, archivado_en, ejecutivo:usuarios!prospectos_ejecutivo_id_fkey(nombre)";
+  "id, ejecutivo_id, nombre, contacto, comentarios, estatus, seguimiento, archivado_en, convertido_en, ejecutivo:usuarios!prospectos_ejecutivo_id_fkey(nombre)";
 
 interface FilaBase {
   id: string;
@@ -28,18 +28,27 @@ interface FilaBase {
   estatus: Estatus;
   seguimiento: string | null;
   archivado_en: string | null;
+  convertido_en: string | null;
   ejecutivo: { nombre: string } | null;
 }
 
 /**
- * Prospectos activos (por seguimiento, los que no tienen fecha al final) o
- * archivados (el más reciente primero).
+ * Prospectos activos (por seguimiento, los que no tienen fecha al final),
+ * archivados (el más reciente primero) o convertidos en cliente (el más
+ * reciente primero). Un convertido solo sale con `convertidos`, aunque esté
+ * archivado; con `convertidos` y `archivados` a la vez, mandan los convertidos
+ * (decisión h, V-3, decisiones 1 a 3 del 22/12/2026).
  */
-export async function listarProspectos(cliente: SupabaseClient, opciones: { readonly archivados: boolean }): Promise<ProspectoFila[]> {
+export async function listarProspectos(
+  cliente: SupabaseClient,
+  opciones: { readonly archivados?: boolean; readonly convertidos?: boolean },
+): Promise<ProspectoFila[]> {
   const consulta = cliente.from("prospectos").select(COLUMNAS);
-  const ordenada = opciones.archivados
-    ? consulta.not("archivado_en", "is", null).order("archivado_en", { ascending: false })
-    : consulta.is("archivado_en", null).order("seguimiento", { ascending: true, nullsFirst: false });
+  const ordenada = opciones.convertidos
+    ? consulta.not("convertido_en", "is", null).order("convertido_en", { ascending: false })
+    : opciones.archivados
+      ? consulta.not("archivado_en", "is", null).is("convertido_en", null).order("archivado_en", { ascending: false })
+      : consulta.is("archivado_en", null).is("convertido_en", null).order("seguimiento", { ascending: true, nullsFirst: false });
   const { data, error } = await ordenada.order("creado_en", { ascending: false });
   if (error) throw new Error(MENSAJE_ERROR_LECTURA_PIPELINE);
   return (data as unknown as FilaBase[]).map((f) => ({
@@ -52,12 +61,17 @@ export async function listarProspectos(cliente: SupabaseClient, opciones: { read
     estatus: f.estatus,
     seguimiento: f.seguimiento,
     archivadoEn: f.archivado_en,
+    convertidoEn: f.convertido_en,
   }));
 }
 
-/** Cuántos prospectos archivados puede ver la sesión. */
+/** Cuántos prospectos archivados, sin convertir, puede ver la sesión. */
 export async function contarArchivados(cliente: SupabaseClient): Promise<number> {
-  const { count, error } = await cliente.from("prospectos").select("id", { count: "exact", head: true }).not("archivado_en", "is", null);
+  const { count, error } = await cliente
+    .from("prospectos")
+    .select("id", { count: "exact", head: true })
+    .not("archivado_en", "is", null)
+    .is("convertido_en", null);
   if (error) throw new Error(MENSAJE_ERROR_LECTURA_PIPELINE);
   return count ?? 0;
 }
