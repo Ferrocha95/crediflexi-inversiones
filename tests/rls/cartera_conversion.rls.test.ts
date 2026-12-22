@@ -16,6 +16,10 @@
 // - Unicidad: (organizacion_id, folio) en lugar de folio sola.
 // - La lectura del director sigue siendo su cadena, no toda la organización.
 // RC-15 es una prueba de GUARDA declarada en el plan: pasa desde la fase roja.
+// RC-16 a RC-20 (V-5, plan C:\dev\informes\cartera_propia_tramo7_v5_plan.md §2):
+// public.cliente_tiene_origen(p_cliente) responde si el cliente viene de un
+// prospecto, con los mismos controles que privado.cliente_tiene_origen. Se
+// escriben antes de su migración y deben fallar porque la función no existe.
 // Datos sintéticos (@rls.test); todo se borra con el administrador.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -23,7 +27,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { Registro, comoAdmin, sufijo, type UsuarioCreado } from "./admin";
 import { CHECK_VIOLADO, PERMISO_DENEGADO } from "./ayudas";
 import { consultarCatalogo } from "./catalogo";
-import { iniciarSesion, iniciarSesionConFactor } from "./clientes";
+import { comoAnonimo, iniciarSesion, iniciarSesionConFactor } from "./clientes";
 import { MARCA } from "./fixtures";
 
 const admin = comoAdmin();
@@ -323,5 +327,62 @@ describe("folio por organización y candados de las columnas nuevas", () => {
     const { data, error } = await (await como(director)).from("cartera_clientes").select("id").eq("id", fueraDeSuCadena.id);
     expect(error).toBeNull();
     expect(data).toEqual([]);
+  });
+});
+
+/** Llama a public.cliente_tiene_origen con la sesión `quien`. */
+async function tieneOrigen(quien: SupabaseClient, clienteId: string) {
+  return quien.rpc("cliente_tiene_origen", { p_cliente: clienteId });
+}
+
+/** Cliente que viene de un prospecto de `dueno`, convertido con su propia sesión. */
+async function clienteConvertidoDe(dueno: UsuarioCreado): Promise<string> {
+  const { data, error } = await convertir(await como(dueno), await prospectoDe(dueno));
+  if (error) throw new Error(`No se pudo convertir el prospecto de prueba: ${error.message}`);
+  return resultado(data).cliente_id;
+}
+
+describe("origen del cliente: public.cliente_tiene_origen", () => {
+  it("RC-16: el dueño, con sesión aal2, recibe true por un cliente que viene de su prospecto", async () => {
+    const c = await clienteConvertidoDe(ejecutivo);
+    const { data, error } = await tieneOrigen(await como(ejecutivo), c);
+    expect(error).toBeNull();
+    expect(data).toBe(true);
+  });
+
+  it("RC-17: un cliente que no viene de un prospecto da false", async () => {
+    const c = await clienteDe(ejecutivo);
+    const { data, error } = await tieneOrigen(await como(ejecutivo), c.id);
+    expect(error).toBeNull();
+    expect(data).toBe(false);
+  });
+
+  it("RC-18: con sesión aal1 el dueño recibe false, sin error", async () => {
+    const c = await clienteConvertidoDe(ejecutivo);
+    const sinFactor = await iniciarSesion(ejecutivo.correo, ejecutivo.contrasena);
+    const { data, error } = await tieneOrigen(sinFactor, c);
+    expect(error).toBeNull();
+    expect(data).toBe(false);
+  });
+
+  it("RC-19: otro ejecutivo, una cadena distinta de la misma organización y otra organización reciben false", async () => {
+    const c = await clienteConvertidoDe(ejecutivo);
+    for (const [quien, nombre] of [
+      [companero, "otro ejecutivo del mismo gerente"],
+      [gerente3, "gerente de otra cadena"],
+      [ejecutivo3, "ejecutivo de otra cadena"],
+      [ajeno, "otra organización"],
+    ] as const) {
+      const { data, error } = await tieneOrigen(await como(quien), c);
+      expect(error, nombre).toBeNull();
+      expect(data, nombre).toBe(false);
+    }
+  });
+
+  it("RC-20: anon no puede ejecutar la función", async () => {
+    const c = await clienteConvertidoDe(ejecutivo);
+    const { data, error } = await tieneOrigen(comoAnonimo(), c);
+    expect(error?.code).toBe(PERMISO_DENEGADO);
+    expect(data).toBeNull();
   });
 });
