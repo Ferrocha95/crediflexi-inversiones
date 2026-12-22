@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -73,5 +73,20 @@ describe("U-12: la migración de la cartera propia no crea columnas prohibidas",
   it("la revisión sí detecta una columna prohibida (control: la prueba no es vacía)", () => {
     const sql = "create table public.x (\n  id uuid primary key,\n  rfc text,\n  cuenta_bancaria text,\n  inversiones int,\n  constraint x_c check (id is not null)\n);\nalter table public.x add column correo text;";
     expect(prohibidasEn(columnasDeMigracion(sql))).toEqual(["x.rfc", "x.cuenta_bancaria", "x.correo"]);
+  });
+});
+
+// Decisión h, UC-6 (plan C:\dev\informes\cartera_propia_tramo7_plan.md §3.1): la
+// migración nueva (<fecha>_cartera_conversion_folio.sql) tampoco crea columnas
+// prohibidas. Añade cartera_clientes.organizacion_id y prospectos.convertido_en
+// y cliente_id.
+describe("UC-6: la migración de la decisión h no crea columnas prohibidas", () => {
+  it("UC-6: existe, añade sus columnas y ninguna tiene un nombre prohibido", () => {
+    const carpeta = path.join(process.cwd(), "supabase", "migrations");
+    const archivo = readdirSync(carpeta).find((f) => /^\d{14}_cartera_conversion_folio\.sql$/.test(f));
+    if (archivo === undefined) throw new Error("archivo de migración no encontrado: supabase/migrations/<fecha>_cartera_conversion_folio.sql");
+    const columnas = columnasDeMigracion(readFileSync(path.join(carpeta, archivo), "utf8"));
+    expect(columnas).toEqual(expect.arrayContaining(["cartera_clientes.organizacion_id", "prospectos.convertido_en", "prospectos.cliente_id"]));
+    expect(prohibidasEn(columnas)).toEqual([]);
   });
 });

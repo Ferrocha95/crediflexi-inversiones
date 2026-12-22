@@ -136,6 +136,31 @@ describe("cada punto de entrada bajo src/app/(app) comprueba al usuario", () => 
     }
   });
 
+  // Decisión h, UC-5 (plan C:\dev\informes\cartera_propia_tramo7_plan.md §3.1):
+  // pipeline/acciones.ts exporta exactamente sus acciones, ahora con
+  // pasarACliente, que revisa host, usuario y rol (puedePasarACliente o
+  // puedeTenerCartera) antes de crear el cliente de la base.
+  it("src/app/(app)/pipeline/acciones.ts exporta exactamente sus 6 acciones y pasarACliente revisa host, usuario y rol antes del cliente", () => {
+    const funciones = funcionesExportadas(leer(path.join(RAIZ, "pipeline", "acciones.ts")));
+    expect(funciones.map((f) => f.nombre).sort()).toEqual([
+      "archivarProspecto",
+      "confirmarImportacion",
+      "crearProspecto",
+      "editarProspecto",
+      "pasarACliente",
+      "restaurarProspecto",
+    ]);
+    const { cuerpo } = funciones.find((f) => f.nombre === "pasarACliente")!;
+    const host = cuerpo.indexOf("hostAutorizado(");
+    const usuario = cuerpo.indexOf("await usuarioActual()");
+    const rol = Math.max(cuerpo.indexOf("puedePasarACliente("), cuerpo.indexOf("puedeTenerCartera("));
+    const cliente = cuerpo.indexOf("crearClienteServidor()");
+    expect(host).toBeGreaterThanOrEqual(0);
+    expect(usuario).toBeGreaterThan(host);
+    expect(rol).toBeGreaterThan(usuario);
+    expect(cliente).toBeGreaterThan(rol);
+  });
+
   // /biblioteca/subir pasa por el proxy desde el Sprint 8a, pero conserva sus guardias:
   // en este orden y todos antes de leer el cuerpo.
   it("src/app/(app)/biblioteca/subir/route.ts revisa host, Origin, sesión, rol, tipo y tamaño antes de leer el cuerpo", () => {

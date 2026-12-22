@@ -129,3 +129,24 @@ describe("hrefPipeline", () => {
     expect(hrefPipeline(leerFiltros({ nuevo: "1" }))).toBe("/pipeline");
   });
 });
+
+// Decisión h, UC-7 (plan C:\dev\informes\cartera_propia_tramo7_plan.md §2.3, P-2):
+// el convertido sale de los activos y de los conteos, y se ve con el filtro
+// «Convertidos» (?convertidos=1). ProspectoFila todavía no tiene convertidoEn:
+// el ejemplo convertido se tipa aparte, sin tocar ProspectoFila, fila() ni FILAS.
+type ProspectoConConversion = ProspectoFila & { convertidoEn: string | null };
+
+describe("UC-7: prospectos convertidos", () => {
+  const convertido: ProspectoConConversion = {
+    ...fila({ id: "4", nombre: "Convertido Sintético", estatus: "INTERESADO" }),
+    convertidoEn: "2026-12-21T16:00:00Z",
+  };
+  it("UC-7: no cuentan en contarPorEstatus, el filtro ?convertidos=1 se lee y se conserva, y los activos no los incluyen", () => {
+    expect(contarPorEstatus([...FILAS, convertido])).toEqual({ INTERESADO: 1, INTERMITENTE: 1, NO_INTERESADO: 1, total: 3 });
+    expect((leerFiltros({ convertidos: "1" }) as unknown as { convertidos: boolean }).convertidos).toBe(true);
+    expect((SIN_FILTROS as unknown as { convertidos: boolean }).convertidos).toBe(false);
+    expect(hrefPipeline(leerFiltros({ convertidos: "1" }), {})).toContain("convertidos=1");
+    expect(aplicarFiltros([...FILAS, convertido], SIN_FILTROS, HOY).map((f) => f.id)).not.toContain("4");
+    expect(aplicarFiltros([...FILAS, convertido], leerFiltros({ convertidos: "1" }), HOY).map((f) => f.id)).toEqual(["4"]);
+  });
+});
