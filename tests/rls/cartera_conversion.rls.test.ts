@@ -171,7 +171,7 @@ describe("conversión: el dueño pasa su prospecto a cliente", () => {
     const prospecto = await admin.from("prospectos").select("nombre, contacto").eq("id", p).single();
     expect(cliente.data).toMatchObject({ ejecutivo_id: ejecutivo.id, nombre: prospecto.data?.nombre, telefono: "5500000411", folio: r.folio, organizacion_id: orgA });
 
-    const inv = await admin.from("cartera_inversiones").select("monto, fecha_vencimiento").eq("cliente_id", r.cliente_id);
+    const inv = await admin.from("cartera_inversiones").select("monto::text, fecha_vencimiento").eq("cliente_id", r.cliente_id);
     expect(inv.error).toBeNull();
     expect(inv.data?.map((i) => [String(i.monto), i.fecha_vencimiento])).toEqual([["25000.50", VENCE]]);
 
