@@ -1082,8 +1082,8 @@ const COMPROBACIONES_FINALES = [
     // Excepción documentada (decisión de Fernando, 17/12/2026): crear_cliente_con_inversion
     // es security invoker a propósito (la RLS se aplica al usuario que llama). Pendiente
     // de revisión por quien escribió la migración antes de producción. Las demás, definer.
-    nombre: "escritura de cuentas y funciones de public: las 16 funciones de public que no son de trigger (las 10 de cuentas, enviar_plan, enviar_proyeccion, sucursales_para_alta, puede_cancelar_invitacion, puede_reenviar_invitacion y crear_cliente_con_inversion) son security definer salvo la excepción crear_cliente_con_inversion (security invoker), con search_path vacío, execute solo para authenticated, y las de cuentas conservan sus reglas originales; authenticated sin escritura directa en usuarios",
-    sql: `select count(*) = 16
+    nombre: "escritura de cuentas y funciones de public: las 17 funciones de public que no son de trigger (las 10 de cuentas, enviar_plan, enviar_proyeccion, sucursales_para_alta, puede_cancelar_invitacion, puede_reenviar_invitacion, crear_cliente_con_inversion y pasar_prospecto_a_cliente) son security definer salvo la excepción crear_cliente_con_inversion (security invoker), con search_path vacío, execute solo para authenticated, y las de cuentas conservan sus reglas originales; authenticated sin escritura directa en usuarios",
+    sql: `select count(*) = 17
                  and bool_and(p.prosecdef = (p.proname not in ('crear_cliente_con_inversion'))
                               and p.proconfig = array['search_path=""']
                               and has_function_privilege('authenticated', p.oid, 'EXECUTE')
