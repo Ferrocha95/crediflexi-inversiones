@@ -53,6 +53,17 @@ export function datosDeConversion(prospecto: ProspectoParaConversion, inversion:
   return { ok: true, valor: { cliente: { nombre: prospecto.nombre, telefono: prospecto.contacto }, inversion: v.valor } };
 }
 
+/**
+ * Solo la primera inversión, sin el prospecto (decisión h, V-4): la acción
+ * pasarACliente la revisa antes de tocar la base. El nombre y el contacto los
+ * copia la función de la base.
+ */
+export function validarInversionDeConversion(inversion: unknown): Validacion<InversionValida, CampoInversion> {
+  const entrada = leerEntrada(inversion);
+  if (!entrada.ok) return entrada;
+  return validarInversion(entrada.valor);
+}
+
 export interface ProspectoConvertible {
   readonly ejecutivoId: string;
   readonly archivadoEn: string | null;
