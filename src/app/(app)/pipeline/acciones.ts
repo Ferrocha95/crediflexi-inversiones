@@ -48,9 +48,14 @@ const fallo = (mensaje: string, errores: ErroresProspecto = {}): RespuestaPipeli
 /** Avisos no bloqueantes, contra los activos que el usuario puede ver ahora. */
 async function avisosDe(cliente: Cliente, id: string, p: ProspectoValido): Promise<string[]> {
   try {
-    const [activos, parametros] = await Promise.all([listarProspectos(cliente, { archivados: false }), leerParametrosPipeline()]);
+    // Los convertidos dan un aviso que no bloquea (decisión h, V-3b).
+    const [activos, convertidos, parametros] = await Promise.all([
+      listarProspectos(cliente, { archivados: false }),
+      listarProspectos(cliente, { convertidos: true }),
+      leerParametrosPipeline(),
+    ]);
     if (!parametros.ok) return [];
-    const ctx = { hoy: fechaIsoEnMexico(new Date()), diasAvisoSeguimiento: parametros.valor.diasAvisoSeguimiento, activos };
+    const ctx = { hoy: fechaIsoEnMexico(new Date()), diasAvisoSeguimiento: parametros.valor.diasAvisoSeguimiento, activos, convertidos };
     return avisosProspecto({ id, seguimiento: p.seguimiento, contacto: p.contacto }, ctx);
   } catch {
     return []; // Ya se guardó: no leer los avisos no es motivo para reportar un error.
@@ -179,11 +184,14 @@ export async function confirmarImportacion(filas: unknown): Promise<RespuestaImp
   if (!forma.success) return sinFilas(MENSAJE_FORMA_INVALIDA);
 
   const validas: ProspectoValido[] = [];
+  const filaDeValida: number[] = [];
   const invalidas: { fila: number; motivo: string }[] = [];
   for (const f of forma.data) {
     const v = validarProspecto(f.datos);
-    if (v.ok) validas.push(v.valor);
-    else invalidas.push({ fila: f.fila, motivo: Object.values(v.errores).join(" ") || v.mensaje });
+    if (v.ok) {
+      validas.push(v.valor);
+      filaDeValida.push(f.fila);
+    } else invalidas.push({ fila: f.fila, motivo: Object.values(v.errores).join(" ") || v.mensaje });
   }
   if (invalidas.length > 0) {
     const [primera] = invalidas;
@@ -196,6 +204,28 @@ export async function confirmarImportacion(filas: unknown): Promise<RespuestaImp
   }
 
   const cliente = await crearClienteServidor();
+
+  // Decisión h, V-3b: no se confía en la vista previa. Si una fila coincide por
+  // teléfono con un prospecto que ya es cliente (de los que la sesión ve), no se
+  // inserta ninguna. El mensaje indica la fila, sin datos del cliente.
+  let convertidos;
+  try {
+    convertidos = await listarProspectos(cliente, { convertidos: true });
+  } catch {
+    return sinFilas("No se importó ningún prospecto: no se pudo comprobar si algún teléfono ya es de un cliente. Vuelve a intentar.");
+  }
+  const telefonosDeClientes = new Set(convertidos.map((c) => c.contacto));
+  const coinciden = filaDeValida.filter((_, i) => telefonosDeClientes.has(validas[i].contacto));
+  if (coinciden.length > 0) {
+    const [primera] = coinciden;
+    const cuales = coinciden.length > 1 ? `la fila ${primera} y ${coinciden.length - 1} más coinciden` : `la fila ${primera} coincide`;
+    return {
+      ok: false,
+      mensaje: `No se importó ningún prospecto: ${cuales} con un prospecto que ya es cliente; no se puede importar de nuevo.`,
+      filas: coinciden,
+    };
+  }
+
   const { data, error } = await cliente.from("prospectos").insert(validas).select("id");
   if (error) return sinFilas(`No se importó ningún prospecto: ${mensajeDeErrorBase(error)}`);
   revalidatePath(RUTA);

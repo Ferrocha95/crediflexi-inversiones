@@ -4,8 +4,9 @@ import { sumarDias } from "./semana";
 
 /**
  * Avisos que NO bloquean el guardado (docs/FORMATOS_EXCEL.md §3): una fecha
- * de seguimiento sospechosa y un teléfono repetido entre los activos que el
- * usuario puede ver.
+ * de seguimiento sospechosa, un teléfono repetido entre los activos que el
+ * usuario puede ver y un teléfono que coincide con un prospecto que ya es
+ * cliente (decisión h, V-3b). El último no nombra al cliente.
  */
 
 export interface ProspectoParaAvisos {
@@ -23,6 +24,8 @@ export interface ContextoAvisos {
   /** Antigüedad a partir de la cual una fecha de seguimiento es sospechosa (pipeline.dias_aviso_seguimiento de la semilla). */
   readonly diasAvisoSeguimiento: number;
   readonly activos: readonly { readonly id: string; readonly nombre: string; readonly contacto: string }[];
+  /** Prospectos que ya son clientes y que el usuario puede ver. Opcional: sin él no hay aviso. */
+  readonly convertidos?: readonly { readonly id: string; readonly nombre: string; readonly contacto: string }[];
 }
 
 const REVISA = "Revisa que sea correcta; puedes guardar de todos modos.";
@@ -42,6 +45,9 @@ export function avisosProspecto(p: ProspectoParaAvisos, ctx: ContextoAvisos): st
     avisos.push(
       `El teléfono ${telefonoConFormato(p.contacto)} ya está en otro prospecto activo (${repetido.nombre}). Puedes guardar de todos modos.`,
     );
+  }
+  if (ctx.convertidos?.some((c) => c.contacto === p.contacto && c.id !== p.id)) {
+    avisos.push(`El teléfono ${telefonoConFormato(p.contacto)} coincide con un prospecto que ya es cliente. Puedes guardar de todos modos.`);
   }
   return avisos;
 }

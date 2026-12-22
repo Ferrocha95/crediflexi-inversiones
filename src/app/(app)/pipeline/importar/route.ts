@@ -70,9 +70,15 @@ export async function POST(request: Request): Promise<Response> {
   if (bytes.length > TOPES_IMPORTACION.bytes) return error(413, MENSAJES_ARCHIVO.muyGrande);
   if (declarado !== null && Number(declarado) !== bytes.length) return error(400, MENSAJES_EXCEL.incompleto);
 
-  let activos;
+  // Activos para el aviso de teléfono repetido; convertidos para rechazar la fila
+  // (decisión h, V-3b). Las dos lecturas con la sesión de quien importa.
+  let activos, convertidos;
   try {
-    activos = await listarProspectos(await crearClienteServidor(), { archivados: false });
+    const cliente = await crearClienteServidor();
+    [activos, convertidos] = await Promise.all([
+      listarProspectos(cliente, { archivados: false }),
+      listarProspectos(cliente, { convertidos: true }),
+    ]);
   } catch {
     return error(500, MENSAJES_EXCEL.fallaLectura);
   }
@@ -85,6 +91,7 @@ export async function POST(request: Request): Promise<Response> {
     diasAvisoSeguimiento: parametros.valor.diasAvisoSeguimiento,
     usuario: { nombre: usuario.nombre },
     activos: activos.map((a) => ({ id: a.id, nombre: a.nombre, contacto: a.contacto })),
+    convertidos: convertidos.map((c) => ({ id: c.id, nombre: c.nombre, contacto: c.contacto })),
   });
   return analisis.ok ? json(200, analisis) : error(422, analisis.mensaje);
 }

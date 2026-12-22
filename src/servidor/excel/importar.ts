@@ -26,6 +26,11 @@ import { revisarZip } from "./zip";
 export interface ContextoImportacion extends ContextoAvisos {
   /** Quien importa: cada fila queda a su nombre. */
   readonly usuario: { readonly nombre: string };
+  /**
+   * Prospectos que ya son clientes y que quien importa puede ver. Obligatorio
+   * aquí (decisión h, V-3b): una fila con uno de sus teléfonos se rechaza.
+   */
+  readonly convertidos: readonly { readonly id: string; readonly nombre: string; readonly contacto: string }[];
 }
 
 export type EstadoFila = "importable" | "con_aviso" | "rechazada";
@@ -249,6 +254,11 @@ function analizarFila(
     seguimiento,
   });
   if (!v.ok) return rechazo(Object.values(v.errores).join(" ") || v.mensaje);
+  // Decisión h, V-3b: el teléfono de un prospecto que ya es cliente no se importa
+  // de nuevo. El motivo no nombra al cliente.
+  if (ctx.convertidos.some((c) => c.contacto === v.valor.contacto)) {
+    return rechazo(`El teléfono ${telefonoConFormato(v.valor.contacto)} coincide con un prospecto que ya es cliente; no se puede importar de nuevo.`);
+  }
 
   const datos: DatosImportados = {
     nombre: v.valor.nombre,
