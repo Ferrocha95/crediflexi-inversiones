@@ -17,7 +17,7 @@ export const MENSAJE_ERROR_LECTURA_PIPELINE =
 export const EJECUTIVO_SIN_NOMBRE = "Sin nombre";
 
 const COLUMNAS =
-  "id, ejecutivo_id, nombre, contacto, comentarios, estatus, seguimiento, archivado_en, convertido_en, ejecutivo:usuarios!prospectos_ejecutivo_id_fkey(nombre)";
+  "id, ejecutivo_id, nombre, contacto, comentarios, estatus, seguimiento, archivado_en, convertido_en, cliente_id, ejecutivo:usuarios!prospectos_ejecutivo_id_fkey(nombre)";
 
 interface FilaBase {
   id: string;
@@ -29,6 +29,7 @@ interface FilaBase {
   seguimiento: string | null;
   archivado_en: string | null;
   convertido_en: string | null;
+  cliente_id: string | null;
   ejecutivo: { nombre: string } | null;
 }
 
@@ -62,6 +63,7 @@ export async function listarProspectos(
     seguimiento: f.seguimiento,
     archivadoEn: f.archivado_en,
     convertidoEn: f.convertido_en,
+    clienteId: f.cliente_id,
   }));
 }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { Archive, ArchiveRestore, Download, Pencil, Plus, Search, Send, Upload } from "lucide-react";
+import { Archive, ArchiveRestore, Download, Pencil, Plus, Search, Send, Upload, UserPlus } from "lucide-react";
 import Form from "next/form";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -24,6 +24,7 @@ import { archivarProspecto, crearProspecto, editarProspecto, restaurarProspecto,
 import { BarraEstatus } from "./BarraEstatus";
 import { descargarExcelPipeline } from "./descargarExcel";
 import { DialogoImportar } from "./DialogoImportar";
+import { DialogoPasarACliente } from "./DialogoPasarACliente";
 import { DialogoProspecto, VALORES_NUEVO } from "./DialogoProspecto";
 import { TEXTOS } from "./textosPantalla";
 
@@ -43,9 +44,14 @@ export interface PropsPipeline {
   readonly semanas: readonly { readonly lunes: string; readonly texto: string }[];
   readonly semanaElegida: { readonly lunes: string; readonly texto: string };
   readonly contexto: ContextoAvisos;
+  /** Ids de los prospectos que este usuario puede pasar a cliente (puedePasarACliente, calculado en el servidor). */
+  readonly convertibles: readonly string[];
+  /** Vista «Convertidos»: id del prospecto -> id del cliente que se creó, para el enlace a su ficha. */
+  readonly clientes: Readonly<Record<string, string>>;
 }
 
 type Edicion = { readonly id: string | null; readonly valores: ValoresProspecto; readonly clave: number };
+type Conversion = { readonly id: string; readonly nombre: string; readonly contacto: string; readonly clave: number };
 
 const ENLACE = "inline-flex min-h-11 items-center font-bold text-hielo underline underline-offset-4 hover:text-blanco";
 
@@ -123,7 +129,21 @@ function CasillaVencidos({ filtros }: { readonly filtros: Filtros }) {
 const BOTON_FILA =
   "inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 font-bold text-marino hover:bg-marino/10 focus-visible:outline-marino disabled:opacity-50";
 
-export function Pipeline({ filtros, filas, totalSinFiltrar, totalArchivados, conteo, superior, conEnvio, ejecutivos, semanas, semanaElegida, contexto }: PropsPipeline) {
+export function Pipeline({
+  filtros,
+  filas,
+  totalSinFiltrar,
+  totalArchivados,
+  conteo,
+  superior,
+  conEnvio,
+  ejecutivos,
+  semanas,
+  semanaElegida,
+  contexto,
+  convertibles,
+  clientes,
+}: PropsPipeline) {
   const router = useRouter();
   const notificar = useNotificar();
   const [edicion, setEdicion] = useState<Edicion | null>(filtros.nuevo ? { id: null, valores: VALORES_NUEVO, clave: 0 } : null);
@@ -131,7 +151,9 @@ export function Pipeline({ filtros, filas, totalSinFiltrar, totalArchivados, con
   const [ocupado, iniciar] = useTransition();
   const [importando, setImportando] = useState(false);
   const [descargando, iniciarDescarga] = useTransition();
+  const [conversion, setConversion] = useState<Conversion | null>(null);
   const porId = new Map(filas.map((f) => [f.datos.id, f]));
+  const puedePasar = new Set(convertibles);
 
   const abrirNuevo = () => setEdicion({ id: null, valores: VALORES_NUEVO, clave: Date.now() });
   const cerrar = () => {
@@ -183,6 +205,22 @@ export function Pipeline({ filtros, filas, totalSinFiltrar, totalArchivados, con
   }
 
   const acciones = (fila: FilaPipelineDatos) => {
+    // Vista «Convertidos» (P-2): la insignia y el enlace a la ficha del cliente, sin acciones de edición.
+    if (filtros.convertidos) {
+      const clienteId = clientes[fila.id];
+      return (
+        <span className="flex flex-wrap items-center gap-1 md:flex-col md:items-start md:gap-0">
+          <span className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-bold whitespace-nowrap text-marino ring-1 ring-marino/25">
+            {TEXTOS.insigniaConvertido}
+          </span>
+          {clienteId !== undefined && (
+            <Link href={`/clientes/${clienteId}`} className={`${BOTON_FILA} underline underline-offset-4`} aria-label={TEXTOS.verClienteDe(fila.nombre)}>
+              {TEXTOS.verCliente}
+            </Link>
+          )}
+        </span>
+      );
+    }
     const f = porId.get(fila.id);
     if (f === undefined || !f.propio) return <span className="text-sm font-semibold text-marino/80">{TEXTOS.soloLectura}</span>;
     if (f.archivado) {
@@ -208,6 +246,18 @@ export function Pipeline({ filtros, filas, totalSinFiltrar, totalArchivados, con
           <Archive aria-hidden="true" className="size-4" />
           {TEXTOS.archivar}
         </button>
+        {puedePasar.has(fila.id) && (
+          <button
+            type="button"
+            className={BOTON_FILA}
+            // El diálogo muestra el teléfono tal como está guardado (f.valores), no el de la tabla, que va con formato.
+            onClick={() => setConversion({ id: fila.id, nombre: fila.nombre, contacto: f.valores.contacto, clave: Date.now() })}
+            aria-label={TEXTOS.pasarAClienteDe(fila.nombre)}
+          >
+            <UserPlus aria-hidden="true" className="size-4" />
+            {TEXTOS.pasarACliente}
+          </button>
+        )}
       </span>
     );
   };
@@ -215,6 +265,7 @@ export function Pipeline({ filtros, filas, totalSinFiltrar, totalArchivados, con
   const hayFiltros = filtros.estatus !== null || filtros.q !== "" || filtros.vencido || filtros.ejecutivo !== null;
   const sinFiltros = hrefPipeline(filtros, { estatus: null, q: "", vencido: false, ejecutivo: null });
   const datos = filas.map((f) => f.datos);
+  const tituloLista = filtros.convertidos ? TEXTOS.tituloListaConvertidos : filtros.archivados ? TEXTOS.tituloListaArchivados : TEXTOS.tituloLista;
 
   return (
     <div className="flex flex-col gap-6">
@@ -257,6 +308,7 @@ export function Pipeline({ filtros, filas, totalSinFiltrar, totalArchivados, con
             {filtros.ejecutivo !== null && <input type="hidden" name="ejecutivo" value={filtros.ejecutivo} />}
             {filtros.semana !== null && <input type="hidden" name="semana" value={filtros.semana} />}
             {filtros.archivados && <input type="hidden" name="archivados" value="1" />}
+            {filtros.convertidos && <input type="hidden" name="convertidos" value="1" />}
             <Campo id="buscar-prospecto" etiqueta={TEXTOS.buscar} ayuda={TEXTOS.ayudaBuscar}>
               <div className="flex gap-2">
                 <Entrada id="buscar-prospecto" name="q" type="search" defaultValue={filtros.q} aria-describedby="buscar-prospecto-ayuda" autoComplete="off" />
@@ -303,20 +355,21 @@ export function Pipeline({ filtros, filas, totalSinFiltrar, totalArchivados, con
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
           <nav aria-label={TEXTOS.vista} className="flex gap-1 rounded-xl border border-hielo/25 bg-marino/70 p-1">
             {[
-              { texto: TEXTOS.verActivos, archivados: false },
-              { texto: TEXTOS.verArchivados, archivados: true },
+              { texto: TEXTOS.verActivos, archivados: false, convertidos: false },
+              { texto: TEXTOS.verArchivados, archivados: true, convertidos: false },
+              { texto: TEXTOS.verConvertidos, archivados: false, convertidos: true },
             ].map((v) => (
               <Link
                 key={v.texto}
-                href={hrefPipeline(filtros, { archivados: v.archivados })}
-                aria-current={filtros.archivados === v.archivados ? "page" : undefined}
+                href={hrefPipeline(filtros, { archivados: v.archivados, convertidos: v.convertidos })}
+                aria-current={filtros.convertidos === v.convertidos && (v.convertidos || filtros.archivados === v.archivados) ? "page" : undefined}
                 className="flex min-h-11 items-center rounded-lg px-4 font-semibold text-hielo transition-colors duration-150 hover:bg-hielo/10 aria-[current=page]:bg-hielo aria-[current=page]:text-marino"
               >
                 {v.texto}
               </Link>
             ))}
           </nav>
-          {!filtros.archivados && (
+          {!filtros.archivados && !filtros.convertidos && (
             <CasillaVencidos key={String(filtros.vencido)} filtros={filtros} />
           )}
         </div>
@@ -325,7 +378,7 @@ export function Pipeline({ filtros, filas, totalSinFiltrar, totalArchivados, con
       <section aria-labelledby="titulo-lista" className="flex flex-col gap-3">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
           <h2 id="titulo-lista" className="text-2xl font-bold">
-            {filtros.archivados ? TEXTOS.tituloListaArchivados : TEXTOS.tituloLista}
+            {tituloLista}
           </h2>
           <p className="text-hielo-tenue" role="status">
             {TEXTOS.mostrando(filas.length, totalSinFiltrar)}
@@ -342,12 +395,14 @@ export function Pipeline({ filtros, filas, totalSinFiltrar, totalArchivados, con
 
         {filas.length > 0 ? (
           <TablaPipeline
-            titulo={filtros.archivados ? TEXTOS.tituloListaArchivados : TEXTOS.tituloLista}
+            titulo={tituloLista}
             filas={datos}
             mostrarEjecutivo={superior}
             acciones={acciones}
             etiquetaAcciones={TEXTOS.acciones}
           />
+        ) : filtros.convertidos && totalSinFiltrar === 0 ? (
+          <EstadoVacio titulo={TEXTOS.sinConvertidosTitulo} descripcion={TEXTOS.sinConvertidosTexto} />
         ) : (
           <ListaVacia
             tipo={tipoListaVacia({ vistaArchivados: filtros.archivados, totalSinFiltrar, archivados: totalArchivados })}
@@ -369,6 +424,15 @@ export function Pipeline({ filtros, filas, totalSinFiltrar, totalArchivados, con
             notificar({ tono: "exito", titulo: TEXTOS.notificacionImportados(n) });
             router.refresh();
           }}
+        />
+      )}
+
+      {conversion !== null && (
+        <DialogoPasarACliente
+          key={conversion.clave}
+          abierto
+          prospecto={{ id: conversion.id, nombre: conversion.nombre, contacto: conversion.contacto }}
+          alCerrar={() => setConversion(null)}
         />
       )}
 

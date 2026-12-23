@@ -26,6 +26,11 @@ export interface ProspectoFila {
    * (decisión D-3 del 21/12/2026): sin valor cuenta como no convertido.
    */
   readonly convertidoEn?: string | null;
+  /**
+   * Id del cliente que se creó al convertirlo (decisión h, V-6), o null.
+   * Opcional, igual que convertidoEn (D-3); solo sirve para el enlace a la ficha.
+   */
+  readonly clienteId?: string | null;
 }
 
 export interface Filtros {

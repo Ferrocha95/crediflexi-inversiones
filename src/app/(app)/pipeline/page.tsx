@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
+import { puedePasarACliente } from "../../../aplicacion/carteraPropia/conversion";
 import { fechaIsoEnMexico } from "../../../aplicacion/fecha";
 import { aplicarFiltros, contarPorEstatus, leerFiltros, type ParametrosUrl, type ProspectoFila } from "../../../aplicacion/pipeline/filtros";
 import { rangoSemanaEnTexto, semanaActual, semanaDe, semanasRecientes } from "../../../aplicacion/pipeline/semana";
@@ -39,13 +40,15 @@ export default async function PaginaPipeline({ searchParams }: { searchParams: P
 
   let activos: ProspectoFila[];
   let archivados: ProspectoFila[] = [];
+  let convertidos: ProspectoFila[] = [];
   let ejecutivos: EjecutivoVisible[] = [];
   let totalArchivados = 0;
   try {
     const cliente = await crearClienteServidor();
-    [activos, archivados, ejecutivos, totalArchivados] = await Promise.all([
+    [activos, archivados, convertidos, ejecutivos, totalArchivados] = await Promise.all([
       listarProspectos(cliente, { archivados: false }),
       filtros.archivados ? listarProspectos(cliente, { archivados: true }) : Promise.resolve([]),
+      filtros.convertidos ? listarProspectos(cliente, { convertidos: true }) : Promise.resolve([]),
       superior ? ejecutivosVisibles(cliente) : Promise.resolve([]),
       contarArchivados(cliente),
     ]);
@@ -73,8 +76,12 @@ export default async function PaginaPipeline({ searchParams }: { searchParams: P
     );
   }
 
-  const base = filtros.archivados ? archivados : activos;
+  // Con convertidos y archivados a la vez, mandan los convertidos (V-3).
+  const base = filtros.convertidos ? convertidos : filtros.archivados ? archivados : activos;
   const filas = aplicarFiltros(base, filtros, hoy).map((f) => filaParaPantalla(f, hoy, usuario.id));
+  // Quién ve el botón «Pasar a cliente» se decide aquí, en el servidor; la acción y la base lo vuelven a revisar.
+  const convertibles = activos.filter((f) => puedePasarACliente(usuario, f)).map((f) => f.id);
+  const clientes = Object.fromEntries(convertidos.flatMap((f) => (f.clienteId ? [[f.id, f.clienteId] as const] : [])));
 
   const actual = semanaActual(ahora);
   const elegida = filtros.semana === null ? actual : semanaDe(filtros.semana);
@@ -96,6 +103,8 @@ export default async function PaginaPipeline({ searchParams }: { searchParams: P
         semanas={opciones.map(conTexto)}
         semanaElegida={conTexto(elegida)}
         contexto={{ hoy, diasAvisoSeguimiento: parametros.valor.diasAvisoSeguimiento, activos: activos.map((a) => ({ id: a.id, nombre: a.nombre, contacto: a.contacto })) }}
+        convertibles={convertibles}
+        clientes={clientes}
       />
     </div>
   );

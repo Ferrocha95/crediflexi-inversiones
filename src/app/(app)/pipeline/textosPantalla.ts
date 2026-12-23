@@ -34,6 +34,7 @@ export const TEXTOS = {
   vista: "Qué prospectos ver",
   verActivos: "Activos",
   verArchivados: "Archivados",
+  verConvertidos: "Convertidos",
   semanaExcel: "Semana del Excel",
   ayudaSemana: "Solo cambia el encabezado del archivo. La lista siempre muestra todos los activos.",
   encabezadoExcel: "Encabezado:",
@@ -42,11 +43,17 @@ export const TEXTOS = {
 
   tituloLista: "Lista de prospectos",
   tituloListaArchivados: "Prospectos archivados",
+  tituloListaConvertidos: "Prospectos convertidos",
   acciones: "Acciones",
   soloLectura: "Solo lectura",
   editar: "Editar",
   archivar: "Archivar",
   restaurar: "Restaurar",
+  pasarACliente: "Pasar a cliente",
+  pasarAClienteDe: (nombre: string) => `Pasar a cliente ${nombre}`,
+  insigniaConvertido: "Convertido",
+  verCliente: "Ver cliente",
+  verClienteDe: (nombre: string) => `Ver cliente ${nombre}`,
 
   vacioTitulo: "Aún no tienes prospectos",
   vacioTexto: "Registra el primero para darle seguimiento desde aquí.",
@@ -58,6 +65,8 @@ export const TEXTOS = {
   verLosArchivados: "Ver los archivados",
   sinArchivadosTitulo: "No hay prospectos archivados",
   sinArchivadosTexto: "Cuando archives un prospecto aparecerá aquí, y desde aquí podrás restaurarlo.",
+  sinConvertidosTitulo: "Aún no hay prospectos convertidos.",
+  sinConvertidosTexto: "Cuando pases un prospecto a cliente aparecerá aquí, con el enlace a su ficha.",
 
   tituloError: "No se pudo mostrar el pipeline",
 
@@ -82,4 +91,12 @@ export const TEXTOS = {
   cancelar: "Cancelar",
   guardar: "Guardar prospecto",
   cerrar: "Cerrar",
+
+  // Decisión h, V-6: «Pasar a cliente». Las etiquetas de la inversión, «Nombre» y
+  // «Teléfono» se toman de TEXTOS_CLIENTES; «Cancelar» es TEXTOS.cancelar, que ya
+  // existe arriba y lo usan los demás diálogos del Pipeline.
+  dialogoPasarACliente: "Pasar a cliente",
+  explicacionPasarACliente: "Se crea el cliente con su primera inversión. El prospecto deja de contar en el Pipeline y queda en Convertidos.",
+  datosDelProspecto: "Datos del prospecto",
+  confirmarPasarACliente: "Pasar a cliente",
 } as const;

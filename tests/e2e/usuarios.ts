@@ -528,24 +528,12 @@ export async function borrarTodoE2E(): Promise<void> {
   const ids = await cuentasE2E();
   if (ids.length > 0) {
     // prospectos.ejecutivo_id es "on delete restrict": se borran antes que los usuarios.
+    // Orden por llaves foráneas: proyecciones y planes, prospectos, cartera, y al final
+    // los usuarios (cada uno impide borrar al siguiente si va antes).
     const usuarios = await admin().from("usuarios").select("id").in("auth_id", ids);
     if (usuarios.error) falla("leer los usuarios E2E", usuarios.error.message);
     const idsUsuarios = usuarios.data.map((u) => u.id as string);
     if (idsUsuarios.length > 0) {
-      // Cartera propia (rebanada 7, tramo 6): cartera_clientes.ejecutivo_id y el historial
-      // son "on delete restrict" hacia usuarios, y el historial y las inversiones hacia el
-      // cliente: primero el historial y las inversiones, luego los clientes.
-      const clientes = await admin().from("cartera_clientes").select("id").in("ejecutivo_id", idsUsuarios);
-      if (clientes.error) falla("leer los clientes de cartera E2E", clientes.error.message);
-      const idsClientes = clientes.data.map((c) => c.id as string);
-      if (idsClientes.length > 0) {
-        const h = await admin().from("cartera_historial_ejecutivo").delete().in("cliente_id", idsClientes);
-        if (h.error) falla("borrar el historial de cartera E2E", h.error.message);
-        const inv = await admin().from("cartera_inversiones").delete().in("cliente_id", idsClientes);
-        if (inv.error) falla("borrar las inversiones de cartera E2E", inv.error.message);
-      }
-      const cc = await admin().from("cartera_clientes").delete().in("ejecutivo_id", idsUsuarios);
-      if (cc.error) falla("borrar los clientes de cartera E2E", cc.error.message);
       // proyeccion_filas.prospecto_id es "on delete restrict": las versiones (y sus filas, en cascada) van primero.
       const v = await admin().from("proyeccion_versiones").delete().in("ejecutivo_id", idsUsuarios);
       if (v.error) falla("borrar las proyecciones E2E", v.error.message);
@@ -554,6 +542,23 @@ export async function borrarTodoE2E(): Promise<void> {
       if (pl.error) falla("borrar los planes E2E", pl.error.message);
       const p = await admin().from("prospectos").delete().in("ejecutivo_id", idsUsuarios);
       if (p.error) falla("borrar los prospectos E2E", p.error.message);
+      // Cartera propia (rebanada 7, tramo 6): cartera_clientes.ejecutivo_id y el historial
+      // son "on delete restrict" hacia usuarios, y el historial y las inversiones hacia el
+      // cliente: primero el historial y las inversiones, luego los clientes. Va después de
+      // los prospectos (decisión h, V-6): prospectos.cliente_id es "on delete restrict"
+      // hacia el cliente, así que un prospecto convertido impide borrar su cliente.
+      // Cada paso borra solo lo que encuentra: sin filas E2E no falla y se puede repetir.
+      const clientes = await admin().from("cartera_clientes").select("id").in("ejecutivo_id", idsUsuarios);
+      if (clientes.error) falla("leer los clientes de cartera E2E", clientes.error.message);
+      const idsClientes = clientes.data.map((c) => c.id as string);
+      if (idsClientes.length > 0) {
+        const h = await admin().from("cartera_historial_ejecutivo").delete().in("cliente_id", idsClientes);
+        if (h.error) falla("borrar el historial de cartera E2E", h.error.message);
+        const inv = await admin().from("cartera_inversiones").delete().in("cliente_id", idsClientes);
+        if (inv.error) falla("borrar las inversiones de cartera E2E", inv.error.message);
+        const cc = await admin().from("cartera_clientes").delete().in("id", idsClientes);
+        if (cc.error) falla("borrar los clientes de cartera E2E", cc.error.message);
+      }
       const j = await admin().from("usuarios").update({ jefe_id: null }).in("id", idsUsuarios);
       if (j.error) falla("soltar los jefes E2E", j.error.message);
     }

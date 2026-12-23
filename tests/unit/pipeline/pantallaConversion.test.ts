@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { createElement, type ComponentType, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -18,6 +20,7 @@ import { ProveedorNotificaciones } from "../../../src/componentes/ui/Notificacio
  * - UP-5: el diálogo DialogoPasarACliente.
  * - UP-6: page.tsx lee los convertidos solo con ?convertidos=1.
  * - UP-7: listarProspectos lee cliente_id y lo entrega como clienteId.
+ * - UP-8: el botón de la fila pasa al diálogo el teléfono sin formato.
  * Props nuevas que se fijan aquí (P-V6-1): Pipeline recibe `convertibles`
  * (ids que pueden pasar a cliente) y `clientes` (id del prospecto -> id del
  * cliente). Mismo patrón que tests/unit/carteraPropia/paginaClientes.test.ts:
@@ -208,6 +211,19 @@ describe("V-6: el diálogo «Pasar a cliente»", () => {
     for (const etiqueta of ["Monto (MXN)", "Fecha de vencimiento", "Fecha del depósito"]) expect(html).toContain(etiqueta);
     expect(html).toContain("Se crea el cliente con su primera inversión. El prospecto deja de contar en el Pipeline y queda en Convertidos.");
     expect(html).toMatch(/<button[^>]*type="submit"[^>]*>[\s\S]*?Pasar a cliente[\s\S]*?<\/button>/);
+  });
+});
+
+describe("V-6: el botón de la fila abre el diálogo con el teléfono sin formato", () => {
+  // Sin jsdom en el proyecto no se puede pulsar el botón: se revisa el código de
+  // Pipeline.tsx, como tests/unit/envio/envioExterno.test.ts. La conducta en el
+  // navegador la cubre EC-1 («5500000801» dentro del diálogo).
+  it("UP-8: setConversion recibe f.valores.contacto (sin formato) y no fila.contacto (con formato)", () => {
+    const codigo = readFileSync(path.join(process.cwd(), "src/app/(app)/pipeline/Pipeline.tsx"), "utf8").replace(/\r/g, "");
+    const llamada = codigo.match(/setConversion\(\{[^}]*\}\)/g) ?? [];
+    expect(llamada).toHaveLength(1);
+    expect(llamada[0]).toContain("contacto: f.valores.contacto");
+    expect(llamada[0]).not.toContain("contacto: fila.contacto");
   });
 });
 

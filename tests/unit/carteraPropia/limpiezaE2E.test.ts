@@ -39,6 +39,18 @@ describe("limpieza de la e2e: los datos de cartera propia se borran antes que lo
     expect(clientes, "los clientes van antes que los usuarios").toBeLessThan(usuarios);
   });
 
+  // Decisión h, V-6: prospectos.cliente_id es «on delete restrict» hacia el cliente
+  // (20261221130000_cartera_conversion_folio.sql:172). Un prospecto convertido impide
+  // borrar su cliente: la corrida e2e A del 23/12/2026 dejó restos en la base separada.
+  it("L-4: borrarTodoE2E borra los prospectos antes que los clientes de cartera", () => {
+    const c = cuerpo("borrarTodoE2E");
+    const prospectos = c.indexOf('from("prospectos").delete()');
+    const clientes = c.indexOf('from("cartera_clientes").delete()');
+    expect(prospectos, "borra prospectos").toBeGreaterThanOrEqual(0);
+    expect(clientes, "borra cartera_clientes").toBeGreaterThanOrEqual(0);
+    expect(prospectos, "los prospectos van antes que los clientes").toBeLessThan(clientes);
+  });
+
   it("L-2: contarRestosE2E cuenta también los clientes de cartera que quedan", () => {
     const c = cuerpo("contarRestosE2E");
     expect(c).toContain('from("cartera_clientes")');
