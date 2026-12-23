@@ -147,14 +147,46 @@ export interface CambioHistorial {
   readonly cambiadoEn: string;
 }
 
+/**
+ * Prospecto de origen del cliente (decisión h, UC-8):
+ * - null: el cliente no viene de un prospecto;
+ * - { visible: false }: viene de uno, pero la sesión no lo ve (por ejemplo,
+ *   tras un cambio de ejecutivo); no se dice nada más de él;
+ * - { visible: true, … }: la sesión lo ve; solo lectura.
+ */
+export type OrigenCliente =
+  | null
+  | { readonly visible: false }
+  | { readonly visible: true; readonly nombre: string; readonly creadoEn: string; readonly comentarios: string };
+
 export interface FichaClienteLeida extends ClienteLeido {
   readonly historial: readonly CambioHistorial[];
+  readonly origen: OrigenCliente;
 }
 
 /**
- * Ficha de un cliente, con sus inversiones y su historial. null si no existe o
- * la sesión no lo ve (RLS). Lanza un Error con MENSAJE_ERROR_LECTURA_CARTERA si
- * la base falla.
+ * Origen de un cliente que la sesión ya ve. Primero lee el prospecto con la
+ * sesión (la RLS de prospectos decide); si no lo ve, pregunta a
+ * public.cliente_tiene_origen, que solo responde sí o no (migración
+ * 20261222120000). Lanza un Error con MENSAJE_ERROR_LECTURA_CARTERA si
+ * cualquiera de las dos lecturas falla.
+ */
+async function leerOrigen(cliente: SupabaseClient, id: string): Promise<OrigenCliente> {
+  const visto = await cliente.from("prospectos").select("nombre, creado_en, comentarios").eq("cliente_id", id).maybeSingle();
+  if (visto.error) throw new Error(MENSAJE_ERROR_LECTURA_CARTERA);
+  if (visto.data !== null) {
+    const p = visto.data as { nombre: string; creado_en: string; comentarios: string | null };
+    return { visible: true, nombre: p.nombre, creadoEn: p.creado_en, comentarios: p.comentarios ?? "" };
+  }
+  const { data, error } = await cliente.rpc("cliente_tiene_origen", { p_cliente: id });
+  if (error) throw new Error(MENSAJE_ERROR_LECTURA_CARTERA);
+  return data === true ? { visible: false } : null;
+}
+
+/**
+ * Ficha de un cliente, con sus inversiones, su historial y su prospecto de
+ * origen. null si no existe o la sesión no lo ve (RLS). Lanza un Error con
+ * MENSAJE_ERROR_LECTURA_CARTERA si la base falla.
  */
 export async function leerCliente(cliente: SupabaseClient, id: string): Promise<FichaClienteLeida | null> {
   // Un id que no es UUID no existe: no se manda a la base (daría un error de tipo).
@@ -167,11 +199,13 @@ export async function leerCliente(cliente: SupabaseClient, id: string): Promise<
   if (error) throw new Error(MENSAJE_ERROR_LECTURA_CARTERA);
   if (data === null) return null;
   const fila = data as unknown as FilaCliente & { historial: { origen: string; cambiado_en: string }[] | null };
+  const origen = await leerOrigen(cliente, id);
   return {
     ...aCliente(fila),
     historial: (fila.historial ?? [])
       .map((h) => ({ origen: h.origen, cambiadoEn: h.cambiado_en }))
       .sort((a, b) => a.cambiadoEn.localeCompare(b.cambiadoEn)),
+    origen,
   };
 }
 

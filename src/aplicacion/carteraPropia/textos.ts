@@ -132,6 +132,13 @@ export const TEXTOS_CLIENTES = {
   historial: "Historial de ejecutivo",
   historialAlta: "Alta del cliente",
   historialImportacion: "Importación",
+  /** Prospecto de origen en la ficha (decisión h, UC-8; textos aprobados el 22/12/2026). */
+  origenTitulo: "Viene del prospecto",
+  origenNoVisible: "Origen no visible",
+  origenNoVisibleExplicacion: "Este cliente viene de un prospecto que no puedes ver.",
+  origenFechaAlta: "Fecha de alta del prospecto",
+  origenComentarios: "Comentarios del prospecto",
+  origenSinComentarios: "Sin comentarios.",
   guardar: "Guardar",
   cancelar: "Cancelar",
   tituloNuevo: "Nuevo cliente con su primera inversión",
