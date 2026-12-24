@@ -103,17 +103,28 @@ describe("M-4: la sucursal en lugar de la cadena de mando (P4, sin cambios)", ()
 // permisivas, 3 restrictivas de aal2, 3 tablas con RLS y 6 funciones de privado.
 // Funciones de public: 15 -> 16; crear_cliente_con_inversion es security
 // invoker y queda como excepción documentada (decisión de Fernando, 17/12/2026).
-describe("estado normal al esquema actual: 24 migraciones (P1; rebanada 7, tramo 6)", () => {
+// Tramo previo a V-7 (C:\dev\informes\v7_previo_biblioteca_estado.md): 27
+// migraciones. Biblioteca (20261221120000) agrega 3 políticas permisivas, 2
+// restrictivas de aal2, 2 tablas con RLS, permisos de fecha_vencimiento y
+// visibilidad, 2 check y 3 triggers en biblioteca; la decisión h (20261221130000 y
+// 20261222120000), 4 funciones de privado (3 de trigger) y 2 triggers en prospectos.
+describe("estado normal al esquema actual: 27 migraciones (P1; rebanada 7, tramo 6; Biblioteca; decisión h)", () => {
   const comprobacion = (inicio: string) => {
     const c = COMPROBACIONES_FINALES.find((x) => x.nombre.startsWith(inicio));
     expect(c, `existe la comprobación «${inicio}…»`).toBeDefined();
     return sinEspacios(c!.sql);
   };
+  /** Comprobación cuyo nombre es exactamente `nombre` (P-B-2). */
+  const comprobacionExacta = (nombre: string) => {
+    const c = COMPROBACIONES_FINALES.find((x) => x.nombre === nombre);
+    expect(c, `existe la comprobación «${nombre}»`).toBeDefined();
+    return sinEspacios(c!.sql);
+  };
 
-  it("31 políticas permisivas en public, con las de plan, proyección y cartera propia", () => {
-    const sql = comprobacion("31 políticas permisivas");
-    expect(sql).toContain("select count(*) = 31");
-    for (const tabla of ["cartera_clientes", "cartera_inversiones", "cartera_historial_ejecutivo"]) {
+  it("34 políticas permisivas en public, con las de plan, proyección, cartera propia y versiones de biblioteca", () => {
+    const sql = comprobacion("34 políticas permisivas");
+    expect(sql).toContain("select count(*) = 34");
+    for (const tabla of ["cartera_clientes", "cartera_inversiones", "cartera_historial_ejecutivo", "biblioteca_versiones", "bitacora_biblioteca"]) {
       expect(sql, `${tabla} queda fuera del conteo de tablas de organización`).toMatch(new RegExp(`tablename not in \\([^)]*'${tabla}'`));
     }
     for (const [tabla, cmds] of [
@@ -124,16 +135,18 @@ describe("estado normal al esquema actual: 24 migraciones (P1; rebanada 7, tramo
       ["plan_bloques", "array['DELETE', 'INSERT', 'SELECT', 'UPDATE']"],
       ["proyeccion_versiones", "array['INSERT', 'SELECT']"],
       ["proyeccion_filas", "array['DELETE', 'INSERT', 'SELECT', 'UPDATE']"],
+      ["biblioteca_versiones", "array['INSERT', 'SELECT']"],
+      ["bitacora_biblioteca", "array['SELECT']"],
     ]) {
       expect(sql).toContain(`filter (where tablename = '${tabla}') = ${cmds}`);
     }
   });
 
-  it("19 políticas restrictivas de aal2: 18 tablas de public con RLS (3 de cartera) y storage.objects", () => {
-    const sql = comprobacion("19 políticas restrictivas de aal2");
-    expect(sql).toContain("select count(*) = 19 and count(distinct schemaname || '.' || tablename) = 19");
+  it("21 políticas restrictivas de aal2: 20 tablas de public con RLS (3 de cartera, 2 de versiones de biblioteca) y storage.objects", () => {
+    const sql = comprobacion("21 políticas restrictivas de aal2");
+    expect(sql).toContain("select count(*) = 21 and count(distinct schemaname || '.' || tablename) = 21");
     expect(sql).toContain("c.relrowsecurity) as ok");
-    expect(sql).toContain("select count(*) = 18 from pg_class");
+    expect(sql).toContain("select count(*) = 20 from pg_class");
   });
 
   // Excepciones a «toda función de public que no es de trigger es security
@@ -187,10 +200,10 @@ describe("estado normal al esquema actual: 24 migraciones (P1; rebanada 7, tramo
     for (const n of EXCEPCIONES_SECURITY_INVOKER) expect(sql, `la comprobación exime a ${n} de security definer`).toContain(`'${n}'`);
   });
 
-  it("las 39 funciones de privado, con las de invitación, administrador, plan y cartera propia", () => {
-    const sql = comprobacion("las treinta y nueve funciones de privado");
+  it("las 43 funciones de privado, con las de invitación, administrador, plan, cartera propia y decisión h", () => {
+    const sql = comprobacion("las cuarenta y tres funciones de privado");
     const nombres = sql.match(/'([a-z_]+)'/g) ?? [];
-    expect(nombres).toHaveLength(39);
+    expect(nombres).toHaveLength(43);
     for (const nueva of [
       "es_administrador",
       "exigir_bandera_solo_sistemas",
@@ -203,8 +216,27 @@ describe("estado normal al esquema actual: 24 migraciones (P1; rebanada 7, tramo
       "impedir_mover_inversion_cartera",
       "historial_alta_cliente_cartera",
       "impedir_editar_historial_cartera",
+      "asignar_organizacion_y_folio_cartera",
+      "cliente_tiene_origen",
+      "impedir_cambiar_organizacion_cartera",
+      "proteger_conversion_prospecto",
     ]) {
       expect(nombres).toContain(`'${nueva}'`);
+    }
+  });
+
+  // T-3: las comprobaciones se buscan por su nombre completo.
+  it("Biblioteca (versiones, vigencias y visibilidad): permisos de fecha_vencimiento y visibilidad, sus 2 check y sus 3 triggers en biblioteca", () => {
+    const permisos = comprobacionExacta(
+      "biblioteca: authenticated lee, inserta solo las columnas de contenido, carpeta_id y fecha_vencimiento y actualiza solo archivado_en, carpeta_id, fecha_vencimiento y visibilidad, sin borrar; anon nada",
+    );
+    expect(permisos).toContain("= array['carpeta_id', 'categoria', 'descripcion', 'enlace', 'fecha_vencimiento', 'nombre', 'ruta', 'tamano_bytes', 'tipo', 'tipo_mime']");
+    expect(permisos).toContain("= array['archivado_en', 'carpeta_id', 'fecha_vencimiento', 'visibilidad']");
+    const restricciones = comprobacionExacta("las restricciones de biblioteca");
+    for (const c of ["biblioteca_vigencia_solo_archivos", "biblioteca_visibilidad_valida"]) expect(restricciones).toContain(`'${c}'`);
+    const triggers = comprobacionExacta("los triggers");
+    for (const tg of ["biblioteca_crear_version_inicial", "biblioteca_registrar_bitacora", "biblioteca_revisar_vigencia_y_visibilidad"]) {
+      expect(triggers).toContain(`'${tg}'`);
     }
   });
 });

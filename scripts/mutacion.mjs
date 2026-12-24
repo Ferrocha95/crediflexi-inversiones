@@ -930,15 +930,19 @@ const TABLAS_SEMANA = "'plan_versiones', 'plan_bloques', 'proyeccion_versiones',
 // Tablas de la cartera propia (rebanada 7), para las cuentas de políticas.
 const TABLAS_CARTERA = "'cartera_clientes', 'cartera_inversiones', 'cartera_historial_ejecutivo'";
 
-// Estado normal esperado después de db:reset. Al día con las 24 migraciones de
-// la rama hasta 20261216130000 (rebanada 6, T4, P1 del §14 del plan; rebanada 7,
-// tramo 6: cartera propia).
+// Tablas de versiones de la biblioteca (20261221120000_biblioteca_versiones.sql), para las cuentas de políticas.
+const TABLAS_BIBLIOTECA_VERSIONES = "'biblioteca_versiones', 'bitacora_biblioteca'";
+
+// Estado normal esperado después de db:reset. Al día con las 27 migraciones de
+// la rama hasta 20261222120000 (rebanada 6, T4, P1 del §14 del plan; rebanada 7,
+// tramo 6: cartera propia; Biblioteca: versiones, vigencias y visibilidad;
+// decisión h: conversión, folio por organización y cliente_tiene_origen).
 const COMPROBACIONES_FINALES = [
   {
-    nombre: "31 políticas permisivas en public: 1 de lectura en cada tabla de organización; 3 en prospectos, biblioteca y biblioteca_carpetas (leer, crear, editar o archivar); 2 en plan_versiones y proyeccion_versiones (leer y crear); 4 en plan_bloques y proyeccion_filas (leer, crear, editar y borrar); 3 en cartera_clientes y cartera_inversiones (leer, crear, editar) y 1 en cartera_historial_ejecutivo (leer)",
-    sql: `select count(*) = 31
-                 and count(*) filter (where tablename not in ('prospectos', 'biblioteca', 'biblioteca_carpetas', ${TABLAS_SEMANA}, ${TABLAS_CARTERA}) and cmd = 'SELECT') = 3
-                 and count(distinct tablename) filter (where tablename not in ('prospectos', 'biblioteca', 'biblioteca_carpetas', ${TABLAS_SEMANA}, ${TABLAS_CARTERA})) = 3
+    nombre: "34 políticas permisivas en public: 1 de lectura en cada tabla de organización; 3 en prospectos, biblioteca y biblioteca_carpetas (leer, crear, editar o archivar); 2 en plan_versiones y proyeccion_versiones (leer y crear); 4 en plan_bloques y proyeccion_filas (leer, crear, editar y borrar); 3 en cartera_clientes y cartera_inversiones (leer, crear, editar), 1 en cartera_historial_ejecutivo (leer); 2 en biblioteca_versiones (leer y subir) y 1 en bitacora_biblioteca (leer)",
+    sql: `select count(*) = 34
+                 and count(*) filter (where tablename not in ('prospectos', 'biblioteca', 'biblioteca_carpetas', ${TABLAS_SEMANA}, ${TABLAS_CARTERA}, ${TABLAS_BIBLIOTECA_VERSIONES}) and cmd = 'SELECT') = 3
+                 and count(distinct tablename) filter (where tablename not in ('prospectos', 'biblioteca', 'biblioteca_carpetas', ${TABLAS_SEMANA}, ${TABLAS_CARTERA}, ${TABLAS_BIBLIOTECA_VERSIONES})) = 3
                  and array_agg(cmd::text order by cmd::text) filter (where tablename = 'cartera_clientes')
                      = array['INSERT', 'SELECT', 'UPDATE']
                  and array_agg(cmd::text order by cmd::text) filter (where tablename = 'cartera_inversiones')
@@ -959,6 +963,10 @@ const COMPROBACIONES_FINALES = [
                      = array['INSERT', 'SELECT', 'UPDATE']
                  and array_agg(cmd::text order by cmd::text) filter (where tablename = 'biblioteca_carpetas')
                      = array['INSERT', 'SELECT', 'UPDATE']
+                 and array_agg(cmd::text order by cmd::text) filter (where tablename = 'biblioteca_versiones')
+                     = array['INSERT', 'SELECT']
+                 and array_agg(cmd::text order by cmd::text) filter (where tablename = 'bitacora_biblioteca')
+                     = array['SELECT']
                  and bool_and(roles = '{authenticated}') filter (where tablename = 'biblioteca_carpetas')
                  and bool_and(permissive = 'PERMISSIVE') as ok
           from pg_policies where schemaname = 'public' and permissive = 'PERMISSIVE'`,
@@ -990,17 +998,17 @@ const COMPROBACIONES_FINALES = [
           where a.attrelid = 'public.prospectos'::regclass and a.attnum > 0 and not a.attisdropped`,
   },
   {
-    nombre: "biblioteca: authenticated lee, inserta solo las columnas de contenido y carpeta_id y actualiza solo archivado_en y carpeta_id, sin borrar; anon nada",
+    nombre: "biblioteca: authenticated lee, inserta solo las columnas de contenido, carpeta_id y fecha_vencimiento y actualiza solo archivado_en, carpeta_id, fecha_vencimiento y visibilidad, sin borrar; anon nada",
     sql: `select has_table_privilege('authenticated', 'public.biblioteca', 'SELECT')
                  and not has_table_privilege('authenticated', 'public.biblioteca', 'INSERT')
                  and not has_table_privilege('authenticated', 'public.biblioteca', 'UPDATE')
                  and not has_table_privilege('authenticated', 'public.biblioteca', 'DELETE')
                  and array_agg(a.attname::text order by a.attname)
                        filter (where has_column_privilege('authenticated', 'public.biblioteca', a.attname, 'INSERT'))
-                     = array['carpeta_id', 'categoria', 'descripcion', 'enlace', 'nombre', 'ruta', 'tamano_bytes', 'tipo', 'tipo_mime']
+                     = array['carpeta_id', 'categoria', 'descripcion', 'enlace', 'fecha_vencimiento', 'nombre', 'ruta', 'tamano_bytes', 'tipo', 'tipo_mime']
                  and array_agg(a.attname::text order by a.attname)
                        filter (where has_column_privilege('authenticated', 'public.biblioteca', a.attname, 'UPDATE'))
-                     = array['archivado_en', 'carpeta_id']
+                     = array['archivado_en', 'carpeta_id', 'fecha_vencimiento', 'visibilidad']
                  and not has_any_column_privilege('anon', 'public.biblioteca', 'SELECT, INSERT, UPDATE')
                  and not has_table_privilege('anon', 'public.biblioteca', 'DELETE')
                  and (select relrowsecurity from pg_class where oid = 'public.biblioteca'::regclass) as ok
@@ -1054,14 +1062,14 @@ const COMPROBACIONES_FINALES = [
                       from pg_policies where schemaname = 'storage' and tablename = 'objects') as ok`,
   },
   {
-    nombre: "19 políticas restrictivas de aal2, una por tabla con RLS en public (18, con las 3 de cartera) y en storage.objects, iguales a las de mfa_aal2",
-    sql: `select count(*) = 19
-                 and count(distinct schemaname || '.' || tablename) = 19
+    nombre: "21 políticas restrictivas de aal2, una por tabla con RLS en public (20, con las 3 de cartera y las 2 de versiones de biblioteca) y en storage.objects, iguales a las de mfa_aal2",
+    sql: `select count(*) = 21
+                 and count(distinct schemaname || '.' || tablename) = 21
                  and bool_and(roles = '{authenticated}' and cmd = 'ALL' and with_check is null
                               and (policyname = tablename || ': exigir segundo factor (aal2)'
                                    or policyname = 'almacenamiento: exigir segundo factor (aal2)'))
                  and bool_and(replace(qual, ' ', '') = $q$((SELECT(auth.jwt()->>'aal'::text))='aal2'::text)$q$)
-                 and (select count(*) = 18 from pg_class c join pg_namespace n on n.oid = c.relnamespace
+                 and (select count(*) = 20 from pg_class c join pg_namespace n on n.oid = c.relnamespace
                       where n.nspname = 'public' and c.relkind = 'r' and c.relrowsecurity) as ok
           from pg_policies where permissive = 'RESTRICTIVE'`,
   },
@@ -1113,11 +1121,14 @@ const COMPROBACIONES_FINALES = [
     // de privado de 20261216120000_cartera_propia.sql: impedir_reasignar_cliente_cartera (línea 184),
     // impedir_mover_inversion_cartera (209), historial_alta_cliente_cartera (231) e
     // impedir_editar_historial_cartera (256).
+    // Decisión h: de 16 a 19 con las 3 de trigger de privado de
+    // 20261221130000_cartera_conversion_folio.sql: asignar_organizacion_y_folio_cartera
+    // (línea 100), impedir_cambiar_organizacion_cartera (143) y proteger_conversion_prospecto (183).
     nombre: "funciones de cuentas: validar_cadena_de_mando y las de trigger de privado son security definer, con search_path vacío y sin ejecución para anon ni authenticated; el índice único de autorizaciones existe; las reglas son las originales",
     sql: `select bool_and(p.prosecdef and p.proconfig = array['search_path=""']
                           and not has_function_privilege('anon', p.oid, 'EXECUTE')
                           and not has_function_privilege('authenticated', p.oid, 'EXECUTE'))
-                 and count(*) = 16
+                 and count(*) = 19
                  and to_regclass('public.autorizaciones_alta_director_persona_unica') is not null
                  and position('not in (''EJECUTIVO'', ''EXTERNO'')' in ${definicion("privado.validar_cambio_de_rol()")}) > 0
                  and position('old.rol = ''EXTERNO'' and new.rol <> ''EXTERNO''' in ${definicion("privado.validar_cambio_de_rol()")}) > 0
@@ -1131,16 +1142,18 @@ const COMPROBACIONES_FINALES = [
              or (n.nspname = 'privado' and p.prorettype = 'trigger'::regtype)`,
   },
   {
-    nombre: "las treinta y nueve funciones de privado",
+    // Decisión h: de 39 a 43 con asignar_organizacion_y_folio_cartera,
+    // cliente_tiene_origen, impedir_cambiar_organizacion_cartera y proteger_conversion_prospecto.
+    nombre: "las cuarenta y tres funciones de privado",
     sql: `select array_agg(p.proname::text order by p.proname)
-                 = array['actor_actual', 'bitacora_autorizaciones_alta_director', 'bitacora_parametros_cuentas',
-                         'bitacora_solicitudes_alta_director', 'bitacora_usuarios', 'cambiar_activo',
-                         'es_administrador', 'exigir_administrador', 'exigir_alcance_sucursal', 'exigir_alcance_usuario',
+                 = array['actor_actual', 'asignar_organizacion_y_folio_cartera', 'bitacora_autorizaciones_alta_director',
+                         'bitacora_parametros_cuentas', 'bitacora_solicitudes_alta_director', 'bitacora_usuarios',
+                         'cambiar_activo', 'cliente_tiene_origen', 'es_administrador', 'exigir_administrador', 'exigir_alcance_sucursal', 'exigir_alcance_usuario',
                          'exigir_bandera_solo_sistemas', 'exigir_director_solo_sistemas', 'exigir_dominio_interno',
                          'exigir_sesion_aal2', 'historial_alta_cliente_cartera', 'historial_usuarios',
-                         'impedir_editar_bitacora', 'impedir_editar_historial_cartera', 'impedir_mover_inversion_cartera',
+                         'impedir_cambiar_organizacion_cartera', 'impedir_editar_bitacora', 'impedir_editar_historial_cartera', 'impedir_mover_inversion_cartera',
                          'impedir_reasignar_cliente_cartera', 'organizacion_actual_id',
-                         'parametro_cuentas', 'parece_dato_sensible', 'proteger_historial',
+                         'parametro_cuentas', 'parece_dato_sensible', 'proteger_conversion_prospecto', 'proteger_historial',
                          'proteger_parametros_cuentas', 'puede_editar_semana_de', 'puede_escribir_cartera',
                          'puede_leer_cartera_de', 'semana_del_plan', 'subordinados',
                          'sucursal_visible', 'tiene_autoridad_sobre_invitacion', 'usuario_actual',
@@ -1201,17 +1214,24 @@ const COMPROBACIONES_FINALES = [
                  and not has_function_privilege('anon', 'public.exigir_carpeta_activa()', 'EXECUTE') as ok`,
   },
   {
+    // Biblioteca (20261221120000, líneas 84, 278 y 282) y decisión h (20261221130000,
+    // líneas 204 y 208): de 17 a 22.
     nombre: "los triggers",
     sql: `select array_agg(tgname::text order by tgname) = array[
                    'biblioteca_carpetas_fijar_archivado_en',
                    'biblioteca_carpetas_impedir_archivar_con_elementos',
+                   'biblioteca_crear_version_inicial',
                    'biblioteca_exigir_carpeta_activa',
                    'biblioteca_fijar_archivado_en',
                    'biblioteca_fijar_subido_por_nombre',
+                   'biblioteca_registrar_bitacora',
+                   'biblioteca_revisar_vigencia_y_visibilidad',
                    'organizaciones_fijar_actualizado_en',
                    'prospectos_fijar_actualizado_en',
                    'prospectos_fijar_archivado_en',
                    'prospectos_impedir_reasignar',
+                   'prospectos_proteger_conversion',
+                   'prospectos_proteger_conversion_alta',
                    'sucursales_fijar_actualizado_en',
                    'sucursales_impedir_cambio_organizacion',
                    'usuarios_bitacora',
@@ -1249,7 +1269,9 @@ const COMPROBACIONES_FINALES = [
                    'biblioteca_ruta_formato',
                    'biblioteca_sin_datos_sensibles',
                    'biblioteca_tamano_maximo',
-                   'biblioteca_tipo_mime_permitido'] as ok
+                   'biblioteca_tipo_mime_permitido',
+                   'biblioteca_vigencia_solo_archivos',
+                   'biblioteca_visibilidad_valida'] as ok
           from pg_constraint
           where conrelid = 'public.biblioteca'::regclass and contype = 'c'`,
   },
