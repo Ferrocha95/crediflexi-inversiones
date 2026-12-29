@@ -4,12 +4,13 @@ import { describe, expect, it } from "vitest";
 import * as equipo from "../../../src/aplicacion/planSemanal/equipo";
 
 /*
- * Decisión 1 de Fernando (15/12/2026, revisión visual E1): en /plan-semanal, al
- * gerente y a la directora no se les ofrece plan propio. Su semana propia
- * muestra el aviso «Cada ejecutivo llena su plan semanal», sin «Copiar la
- * semana anterior» ni rejilla ni formulario. El selector sigue sirviendo para
- * elegir a un ejecutivo del equipo. Es la misma regla que la base
- * (migración 20261215130000: solo el EJECUTIVO crea su propia semana).
+ * Decisión de Fernando del 27/12/2026 (revierte la decisión 1 del 15/12/2026 en
+ * la base, migración 20261227120000): el EJECUTIVO, el gerente y el director
+ * activos tienen semana propia y la editan en /plan-semanal. Enviar sigue siendo
+ * solo del EJECUTIVO (A1, P-DG-3). Las guardias y AVISO_SEMANA_PROPIA se quedan
+ * (P-C-2, 28/12/2026): solo las alcanza un rol sin semana propia, que muestra el
+ * aviso «Cada ejecutivo llena su plan semanal», sin «Copiar la semana anterior»
+ * ni rejilla ni formulario.
  * Las funciones se leen del módulo con un acceso que no falla si todavía no
  * existen, para que la prueba falle por la aserción. Datos sintéticos.
  */
@@ -39,12 +40,16 @@ function bloqueAviso(nombre: string): string {
   return s.slice(guarda, editable);
 }
 
-describe("tieneSemanaPropia: solo el EJECUTIVO tiene plan y proyección propios (decisión 1)", () => {
+describe("tieneSemanaPropia: el EJECUTIVO, el gerente y el director tienen plan y proyección propios (27/12/2026)", () => {
   it("EJECUTIVO sí", () => {
     expect(tieneSemanaPropia?.("EJECUTIVO")).toBe(true);
   });
 
-  it.each(["GERENTE", "DIRECTOR_REGIONAL"])("%s no", (rol) => {
+  it.each(["GERENTE", "DIRECTOR_REGIONAL"])("%s sí", (rol) => {
+    expect(tieneSemanaPropia?.(rol)).toBe(true);
+  });
+
+  it.each(["EXTERNO", "OTRO"])("%s no (el externo no tiene plan ni proyección)", (rol) => {
     expect(tieneSemanaPropia?.(rol)).toBe(false);
   });
 
@@ -54,12 +59,12 @@ describe("tieneSemanaPropia: solo el EJECUTIVO tiene plan y proyección propios 
   });
 });
 
-describe("/plan-semanal: la semana propia del gerente y la directora muestra el aviso (decisión 1, E1)", () => {
+describe("/plan-semanal: la guardia y el aviso se quedan para un rol sin semana propia (P-C-2)", () => {
   it.each(["SeccionProyeccion", "SeccionPlan"])("%s revisa el rol antes de decidir si se edita", (nombre) => {
     expect(bloqueAviso(nombre)).not.toBe("");
   });
 
-  it.each(["SeccionProyeccion", "SeccionPlan"])("%s, semana propia sin rol de ejecutivo: el aviso y nada para editar", (nombre) => {
+  it.each(["SeccionProyeccion", "SeccionPlan"])("%s, semana propia de un rol sin semana propia: el aviso y nada para editar", (nombre) => {
     const b = bloqueAviso(nombre);
     expect(b).toMatch(/AVISO_SEMANA_PROPIA\.titulo/);
     expect(b).toMatch(/return\s*\(/);

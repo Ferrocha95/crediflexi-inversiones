@@ -7,6 +7,7 @@ import { calcularAvance } from "../../../aplicacion/planSemanal/avance";
 import {
   AVISO_SEMANA_PROPIA,
   elegirSemana,
+  notaSemanaDelPlan,
   opcionesSelector,
   puedeEditarSeccion,
   tieneSemanaPropia,
@@ -286,7 +287,7 @@ async function SeccionProyeccion({ usuario, pedido }: { readonly usuario: Usuari
         Proyección semanal
       </h2>
       <p className="text-hielo">
-        Semana del plan: del {fechaDeTextoIso(semana.lunes)} al {fechaDeTextoIso(semana.viernes)} (la que se manda el viernes).
+        Semana del plan: del {fechaDeTextoIso(semana.lunes)} al {fechaDeTextoIso(semana.viernes)} {notaSemanaDelPlan(usuario.rol)}.
       </p>
     </>
   );
@@ -315,7 +316,8 @@ async function SeccionProyeccion({ usuario, pedido }: { readonly usuario: Usuari
 
   const { revisa, opciones, elegida, versiones, prospectos, parametros, cambio, nombres } = datos;
   const { propia, enEquipo } = elegida;
-  // Decisión 1 (15/12/2026): el gerente y el director no tienen proyección propia.
+  // Desde el 27/12/2026 (migración 20261227120000) el gerente y el director tienen
+  // proyección propia; la guardia se queda para un rol sin semana propia (P-C-2).
   if (propia && !tieneSemanaPropia(usuario.rol)) {
     return (
       <section id="proyeccion" aria-labelledby="titulo-proyeccion" className="flex scroll-mt-6 flex-col gap-4">
@@ -433,7 +435,8 @@ async function SeccionPlan({ usuario, pedido }: { readonly usuario: UsuarioSesio
 
   const { lugares, tareas, horas } = parametros.valor;
   const { propia, enEquipo } = elegida;
-  // Decisión 1 (15/12/2026): el gerente y el director no tienen plan propio.
+  // Desde el 27/12/2026 (migración 20261227120000) el gerente y el director tienen
+  // plan propio; la guardia se queda para un rol sin semana propia (P-C-2).
   if (propia && !tieneSemanaPropia(usuario.rol)) {
     return (
       <section id="plan" aria-labelledby="titulo-plan" className="flex scroll-mt-6 flex-col gap-3">

@@ -79,18 +79,32 @@ export function puedeEditarSeccion(s: SeccionEditable): boolean {
 }
 
 /**
- * Decisión 1 de Fernando (15/12/2026): solo el EJECUTIVO tiene plan y proyección
- * propios, como en la base (migración 20261215130000). Al gerente y al director
- * su semana propia les muestra AVISO_SEMANA_PROPIA, sin nada que editar.
+ * Decisión de Fernando del 27/12/2026, como en la base (migración
+ * 20261227120000): el EJECUTIVO, el gerente y el director tienen plan y
+ * proyección propios y los editan. Enviar sigue siendo solo del EJECUTIVO (A1).
+ * Las guardias de /plan-semanal y AVISO_SEMANA_PROPIA se quedan (P-C-2, plan del
+ * 28/12/2026): solo las alcanza un rol sin semana propia, como el EXTERNO.
  */
 export function tieneSemanaPropia(rol: string): boolean {
-  return rol === "EJECUTIVO";
+  return rol === "EJECUTIVO" || rol === "GERENTE" || rol === "DIRECTOR_REGIONAL";
 }
 
 export const AVISO_SEMANA_PROPIA = {
   titulo: "Cada ejecutivo llena su plan semanal",
   detalle: "Elige a un ejecutivo de tu equipo en el selector «Ejecutivo» para ver o editar su plan y su proyección.",
 } as const;
+
+/**
+ * Nota del encabezado «Semana del plan» (P-C-3, plan del 28/12/2026). El
+ * EJECUTIVO manda su semana el viernes. El gerente y el director editan la suya
+ * pero no la envían (A1), y la de su equipo la manda cada ejecutivo. Cualquier
+ * otro rol recibe el texto del EJECUTIVO.
+ */
+export function notaSemanaDelPlan(rol: string): string {
+  return rol === "GERENTE" || rol === "DIRECTOR_REGIONAL"
+    ? "(la que cada ejecutivo manda el viernes)"
+    : "(la que se manda el viernes)";
+}
 
 // ---------------------------------------------------------------------------
 // Rebanada 4, tramo 3 (pantalla; plan: C:\dev\informes\rebanada4_tramo3_plan.md;
